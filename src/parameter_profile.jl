@@ -92,7 +92,9 @@ function _optimize_fixed(prob, idx, value, cps, warm, optimizer)
     loss, x = try
         optimize_ple(f, x0, lb, ub, optimizer)
     catch e
-        @debug "Inner optimisation failed for parameter $idx at $value" exception = e
+        # Not silent: a failed inner fit leaves the nuisance parameters at the
+        # warm start, i.e. a slice instead of a profile point.
+        @warn "Inner optimisation failed for parameter $idx at $value; using the warm start (profile point is only an upper bound)." exception = e maxlog = 5
         (Inf, x0)
     end
     loss = (loss isa Real && isfinite(loss)) ? Float64(loss) : Inf

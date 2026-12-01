@@ -471,7 +471,14 @@ function optimize_ple(f, x0, lb, ub, optimizer::HybridOptimizerConfig)
     x_start = isfinite(loss_g) ? x_g : copy(x0)
     # Clamp strictly inside bounds to avoid Fminbox ArgumentError if GA drifted
     x_start = clamp.(x_start, lb .+ 1e-10, ub .- 1e-10)
-    loss_l, x_l = optimize_ple(f, x_start, lb, ub, optimizer.local_optimizer)
+    # A failing polish (e.g. Fminbox cannot initialise its barrier at a point on
+    # a bound) must not discard the stage-1 result: fall back to it.
+    loss_l, x_l = try
+        optimize_ple(f, x_start, lb, ub, optimizer.local_optimizer)
+    catch e
+        @warn "Local polish failed; keeping the global-stage result." exception = e maxlog = 3
+        (Inf, x_start)
+    end
 
     # Return the better of the two
     if isfinite(loss_l) && loss_l < loss_g

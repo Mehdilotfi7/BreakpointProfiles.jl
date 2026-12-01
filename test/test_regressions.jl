@@ -232,3 +232,31 @@ end
     @test pl.ci_lower ≈ pg.ci_lower rtol=1e-3
     @test pl.ci_upper ≈ pg.ci_upper rtol=1e-3
 end
+
+# A local polish that throws (as Fminbox does when it cannot initialise its
+# barrier at a point on a bound) must not discard the global-stage optimum, and
+# profile points must still re-optimise the nuisance parameters.
+struct _ThrowingPolish <: AbstractPLEOptimizer end
+BreakpointProfiles.optimize_ple(f, x0, lb, ub, ::_ThrowingPolish) =
+    throw(ArgumentError("Could not compute finite initial mu for Fminbox"))
+
+@testset "Regression: failing polish keeps the global result" begin
+    f = x -> (x[1] - 0.3)^2 + (x[2] - x[1])^2
+    hyb = HybridOptimizerConfig(global_optimizer=NLoptPLEConfig(algorithm=:LN_BOBYQA, xtol_rel=1e-10, maxeval=2000),
+                                local_optimizer=_ThrowingPolish())
+    l, x = BreakpointProfiles.optimize_ple(f, [0.9, 0.0], [0.0, 0.0], [1.0, 1.0], hyb)
+    @test l < 1e-12
+    @test x ≈ [0.3, 0.3] atol=1e-5
+
+    # Profile of x1 in f(x) = (x1 - x2)^2 (exact ridge): with a throwing polish
+    # the nuisance x2 must still follow x1, i.e. the profile is flat.
+    prob = ODEChangepointPLEProblem(objective=(θ, cps) -> 100 * (θ[1] - θ[2])^2,
+                                    data=zeros(1, 30), loss_fn=(s, d) -> NaN,
+                                    changepoints=[15], best_params=[0.5, 0.5], best_loss=0.0,
+                                    lb=[0.0, 0.0], ub=[1.0, 1.0], param_names=["a", "b"],
+                                    n_global=2, n_segment_specific=0, n_obs=30)
+    p = profile_parameter(prob, 1; optimizer=hyb,
+                          options=ProfileOptions(samplesize=20, refit_reference=false))
+    @test maximum(p.losses) < 1e-6
+    @test all(abs(θ[1] - θ[2]) < 1e-3 for θ in p.params_trace)
+end

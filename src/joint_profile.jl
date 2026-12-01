@@ -218,7 +218,7 @@ function joint_grid_fit(prob::ODEChangepointPLEProblem, window::Int,
             l, x = try
                 optimize_ple(f, xs, lb, ub, optimizer)
             catch e
-                @debug "Joint reference fit failed for cps=$cps" exception = e
+                @warn "Joint reference fit failed for cps=$cps" exception = e maxlog = 5
                 (Inf, xs)
             end
             if isfinite(l) && l < best_l

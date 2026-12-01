@@ -48,7 +48,7 @@ function profile_changepoint(
             l, x = try
                 optimize_ple(f, x0, prob.lb, prob.ub, opt)
             catch e
-                @debug "CP profile optimisation failed at $cand" exception = e
+                @warn "CP profile optimisation failed at $cand; using the warm start." exception = e maxlog = 5
                 (Inf, x0)
             end
             if !(isfinite(l) && l <= l0)
