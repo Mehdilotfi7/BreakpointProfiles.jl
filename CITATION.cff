@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use BreakpointProfiles.jl, please cite it using the metadata below."
+type: software
+title: "BreakpointProfiles.jl: changepoint-aware profile likelihood for piecewise ODE models"
+abstract: >-
+  Julia package for profile-likelihood uncertainty quantification and practical
+  identifiability analysis of ODE models with changepoints: baseline profiles for
+  models without changepoints, conditional parameter profiles, confidence sets
+  for changepoint locations, and joint profiles that treat changepoints as
+  nuisance variables.
+authors:
+  - family-names: Lotfi
+    given-names: Mehdi
+    affiliation: "Institute of Bioinformatics, University Medicine Greifswald"
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/Mehdilotfi7/BreakpointProfiles.jl"
+url: "https://mehdilotfi7.github.io/BreakpointProfiles.jl/"
+keywords:
+  - profile likelihood
+  - changepoint detection
+  - practical identifiability
+  - ordinary differential equations
+  - uncertainty quantification
+  - Julia
