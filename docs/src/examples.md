@@ -83,15 +83,14 @@ using BreakpointProfiles, Plots
 profiles = [profile_parameter(prob, i) for i in 1:length(prob)]
 plot_profiles(profiles; filename="profiles.png")
 
-# Joint parameter profiles (changepoints re-optimised)
+# Joint parameter profiles (changepoints re-optimized)
 joint_profiles = [profile_parameter_joint(prob, i) for i in 1:length(prob)]
 plot_profiles(joint_profiles; filename="joint_profiles.png",
-              title="Joint profile-likelihood curves")
+              title="Joint profiles")
 
-# Changepoint-location profiles
-threshold = prob.best_loss + chi2_threshold(1, 0.95)
+# Changepoint profiles: each panel uses its own minimum + 3.84 as threshold
 cp_profiles = profile_all_changepoints(prob; window=7)
-plot_cp_profiles(cp_profiles, threshold; filename="cp_profiles.png")
+plot_cp_profiles(cp_profiles; filename="cp_profiles.png")
 ```
 
 Plotting is optional; `Plots.jl` is a weak dependency and is not installed as a

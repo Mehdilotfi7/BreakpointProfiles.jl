@@ -25,6 +25,8 @@ function profile_changepoint(
     cps = collect(Int, prob.changepoints)
     1 <= cp_idx <= length(cps) || error("cp_idx $cp_idx out of range")
     original_cp = cps[cp_idx]
+    # the confidence set uses the χ² default unless the caller passes `delta`
+    _check_calibration(prob, nothing, nothing)
     opt = polish && !(optimizer isa HybridOptimizerConfig) ?
           HybridOptimizerConfig(global_optimizer=optimizer) : optimizer
 

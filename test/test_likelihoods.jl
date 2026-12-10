@@ -6,7 +6,7 @@ using Statistics
     sim = exp.(0.1:0.1:1.0)
     data = sim .+ 0.01
 
-    gauss = GaussianLogLikelihood(0.5)
+    gauss = @test_deprecated GaussianLogLikelihood(0.5)
     laplace = LaplaceLogLikelihood(0.5)
     @test gauss(sim, data) > 0
     @test laplace(sim, data) > 0

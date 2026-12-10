@@ -92,19 +92,46 @@ function to_profile_dataframe(profiles::Vector{ProfileResult})
 end
 
 """
-    plot_profiles(profiles; filename=nothing, title="Profile-likelihood curves",
-                  reference_bounds=nothing)
+    plot_profiles(profiles; filename=nothing, title="", reference_bounds=nothing,
+                  labels=nothing, relative=true, legend=:top)
 
 Plot profile-likelihood curves (requires Plots.jl). One panel per profile, up
-to four columns; the number of rows follows from the number of profiles.
-Each panel shows the profile (blue), the threshold (red dashed), the estimate
-(green dashed) and the confidence interval (gold). `reference_bounds =
-(lb, ub)` (vectors indexed by parameter index, e.g. the problem bounds) draws
-those bounds as grey dotted lines, which marks the extended part of profiles
-returned by [`extend_profiles`](@ref)."""
+to four columns. Each panel shows the profile (blue), the threshold (red
+dashed), the estimate (green dashed) and the confidence interval (shaded).
+
+- `relative = true` plots the loss relative to the reference loss (`Δ loss`),
+  so the threshold is drawn at the margin (3.84 for the default χ²₁ level);
+  `false` plots the loss itself.
+- `labels` replaces the parameter names on the x axes (one entry per profile).
+  The x label notes when an interval is open below or above.
+- `reference_bounds = (lb, ub)` (vectors indexed by parameter index, e.g. the
+  problem bounds) draws each bound that a profile extends past as a gray dotted
+  line, which marks the extended part of profiles returned by
+  [`extend_profiles`](@ref).
+- `legend` places one legend in the first panel (a Plots position such as
+  `:top`, the default, or `:topleft`); `false` hides it. `title` adds
+  an overall title."""
 function plot_profiles end
 
-"""Plot changepoint-location profile curves when Plots.jl is loaded."""
+"""
+    plot_cp_profiles(cp_profiles[, threshold]; filename=nothing, title="",
+                     delta=3.8415, labels=nothing, relative=true, zoom=true,
+                     legend=:top)
+
+Plot changepoint profiles (requires Plots.jl), one panel per changepoint. Each
+panel shows the profile over the candidate times (blue), the threshold (red
+dashed), the detected changepoint (green dashed) and the members of the
+confidence set (gold markers); the panel title lists the confidence set and
+notes when it splits into several groups or reaches the edge of the window.
+
+- Without `threshold`, each profile uses its own reference: its minimum plus
+  `delta` (as in [`cp_confidence_set`](@ref)). An absolute `threshold` applies
+  the same value to all panels.
+- `relative = true` plots the loss relative to the profile minimum (`Δ loss`).
+- `zoom = true` limits the y axis to five times the threshold margin, so the
+  candidates near the threshold stay readable; `false` shows the whole profile.
+- `labels` replaces the default panel names ("changepoint k"). `legend` and `title` work as
+  in [`plot_profiles`](@ref)."""
 function plot_cp_profiles end
 
 function _pchip_eval(x::Vector{Float64}, y::Vector{Float64}, xs::Vector{Float64})

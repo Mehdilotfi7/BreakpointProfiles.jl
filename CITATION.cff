@@ -11,8 +11,14 @@ abstract: >-
 authors:
   - family-names: Lotfi
     given-names: Mehdi
-    affiliation: "Institute of Bioinformatics, University Medicine Greifswald"
-version: 0.1.0
+    affiliation: "Institute of Bioinformatics, University Medicine Greifswald, Felix-Hausdorff-Str. 8, 17475 Greifswald, Germany"
+  - family-names: Kapischke
+    given-names: Timon
+    affiliation: "Institute of Bioinformatics, University Medicine Greifswald, Felix-Hausdorff-Str. 8, 17475 Greifswald, Germany"
+  - family-names: Kaderali
+    given-names: Lars
+    affiliation: "Institute of Bioinformatics, University Medicine Greifswald, Felix-Hausdorff-Str. 8, 17475 Greifswald, Germany"
+version: 0.2.0
 license: MIT
 repository-code: "https://github.com/Mehdilotfi7/BreakpointProfiles.jl"
 url: "https://mehdilotfi7.github.io/BreakpointProfiles.jl/"

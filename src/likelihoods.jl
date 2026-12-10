@@ -3,6 +3,94 @@
 Abstract supertype for built-in likelihood / loss callables."""
 abstract type AbstractLikelihood end
 
+# =============================================================================
+# Observation transforms
+# =============================================================================
+
+"""    AbstractObsTransform
+
+Transformation `g` applied to both simulation and data before the residual
+`g(sim) - g(data)` is formed. See [`BoxCox`](@ref) and the `transform` keyword
+of [`GaussianNLL`](@ref) and [`ProfiledGaussianNLL`](@ref)."""
+abstract type AbstractObsTransform end
+
+struct IdentityTransform <: AbstractObsTransform end
+struct LogTransform <: AbstractObsTransform end
+struct Log1pTransform <: AbstractObsTransform end
+struct SqrtTransform <: AbstractObsTransform end
+
+"""
+    BoxCox(λ)
+
+Box-Cox transform `(y^λ - 1) / λ`, and `log(y)` for `λ = 0`. Defined for `y > 0`."""
+struct BoxCox <: AbstractObsTransform
+    lambda::Float64
+end
+
+_apply(::IdentityTransform, x) = x
+_apply(::LogTransform, x) = x > 0 ? log(x) : NaN
+_apply(::Log1pTransform, x) = x > -1 ? log1p(x) : NaN
+_apply(::SqrtTransform, x) = x >= 0 ? sqrt(x) : NaN
+_apply(t::BoxCox, x) = x > 0 ? (t.lambda == 0 ? log(x) : (x^t.lambda - 1) / t.lambda) : NaN
+
+_obs_transform(t::AbstractObsTransform) = t
+function _obs_transform(s::Symbol)
+    s === :none  && return IdentityTransform()
+    s === :log   && return LogTransform()
+    s === :log1p && return Log1pTransform()
+    s === :sqrt  && return SqrtTransform()
+    error("Unknown transform :$s; use :none, :log, :log1p, :sqrt, or BoxCox(λ)")
+end
+
+_transform_name(::IdentityTransform) = "none"
+_transform_name(::LogTransform) = "log"
+_transform_name(::Log1pTransform) = "log1p"
+_transform_name(::SqrtTransform) = "sqrt"
+_transform_name(t::BoxCox) = "BoxCox($(t.lambda))"
+
+# Residual of one observation, or `nothing` if the observation is missing (NaN).
+# A residual that cannot be transformed (e.g. log of a non-positive value) is NaN
+# and makes the loss non-finite, which `evaluate_loss` maps to `Inf`.
+@inline function _residual(t::AbstractObsTransform, s, d)
+    isnan(d) && return nothing
+    return _apply(t, s) - _apply(t, d)
+end
+
+# =============================================================================
+# χ² calibration
+# =============================================================================
+
+"""
+    chi2_calibrated(loss) -> Union{Bool,Nothing}
+
+Whether `loss` is a `-2 log L` of a fully specified observation model, so that
+differences of profile losses can be compared with χ² quantiles (Wilks'
+theorem). `true` for the Gaussian likelihoods of this package, `false` for
+losses on a different scale, and `nothing` when unknown (plain functions,
+`CustomLoss` without a declaration). Profiling functions warn once when a loss
+with `chi2_calibrated(loss) == false` is profiled with the default threshold."""
+chi2_calibrated(::Any) = nothing
+
+const _CALIBRATION_WARNED = Set{DataType}()
+
+# Warn once per loss type when the default χ² margin is used with a loss that
+# is known not to be on the -2 log L scale. Only `loss_fn` is checked, and only
+# when no `objective` overrides it.
+function _check_calibration(prob, threshold, delta)
+    (threshold === nothing && delta === nothing) || return nothing
+    prob.objective === nothing || return nothing
+    loss = prob.loss_fn
+    if chi2_calibrated(loss) === false && !(typeof(loss) in _CALIBRATION_WARNED)
+        push!(_CALIBRATION_WARNED, typeof(loss))
+        @warn "The loss $(typeof(loss)) is not a calibrated -2 log-likelihood, so the default " *
+              "χ² threshold ($(CHISQ_95)) does not give 95% intervals. Pass `delta` or " *
+              "`threshold` (for changepoint profiles, to `cp_confidence_set`), or use a " *
+              "Gaussian or Laplace likelihood (see the docs page " *
+              "\"Choosing a loss and threshold\")."
+    end
+    return nothing
+end
+
 """
     log_transform(data; threshold=1)
 
@@ -14,18 +102,20 @@ end
 """
     GaussianLogLikelihood
 
-Negative Gaussian log-likelihood on log-transformed observations, scaled to the
-`-2 log L` scale used by profile-likelihood methods (e.g. Data2Dynamics).
-
-`sigma` is the standard deviation of the observation noise. Minimising this
-objective is equivalent to maximising a Gaussian likelihood, and the standard
-χ² threshold of 3.8415 is asymptotically valid for 95% profile-likelihood
-confidence intervals (Wilks' theorem).
-"""
+Deprecated: use [`GaussianLogNLL`](@ref), which gives the same intervals (it
+omits the constant term). Negative Gaussian log-likelihood on log-transformed
+observations on the `-2 log L` scale, including the constant
+`2n log(σ√(2π))`, for a vector of observations."""
 struct GaussianLogLikelihood <: AbstractLikelihood
     sigma::Float64
+    function GaussianLogLikelihood(sigma::Real)
+        Base.depwarn("`GaussianLogLikelihood` is deprecated, use `GaussianLogNLL` instead.",
+                     :GaussianLogLikelihood)
+        return new(Float64(sigma))
+    end
 end
 GaussianLogLikelihood() = GaussianLogLikelihood(1.0)
+chi2_calibrated(::GaussianLogLikelihood) = true
 
 function (ll::GaussianLogLikelihood)(sim, data)
     n = length(data)
@@ -34,20 +124,24 @@ function (ll::GaussianLogLikelihood)(sim, data)
 end
 
 """
-    LaplaceLogLikelihood
+    LaplaceLogLikelihood(b=1)
 
-Negative Laplace log-likelihood on log-transformed observations.
+Laplace (L1) loss on log-transformed observations, returned as the negative
+log-likelihood `-log L = Σ |r| / b + n log(2b)` with scale `b`.
 
-This corresponds to an L1 loss on log-transformed data, similar to the MICA
-default. Because the Laplace likelihood is not Gaussian, Wilks' theorem does
-not apply and the standard χ² threshold of 3.84 is **not** rigorously valid
-for 95% confidence intervals. Users of L1 losses must supply a
-likelihood-appropriate threshold.
-"""
+This is **not** on the `-2 log L` scale, so the default χ² threshold gives
+intervals that are too wide (`chi2_calibrated` returns `false`, and profiling
+with the default threshold warns). For Laplace noise with the correct scale
+`b`, twice this loss is a `-2 log L` and the χ²₁ threshold applies
+asymptotically; with this loss that corresponds to `delta = 3.8415 / 2`. If `b`
+is not known, use [`ProfiledLaplaceNLL`](@ref). For new code, [`LaplaceNLL`](@ref)
+returns the `-2 log L` directly; this loss is kept for compatibility (it also
+clamps values below 1 before taking logs)."""
 struct LaplaceLogLikelihood <: AbstractLikelihood
     sigma::Float64
 end
 LaplaceLogLikelihood() = LaplaceLogLikelihood(1.0)
+chi2_calibrated(::LaplaceLogLikelihood) = false
 
 function (ll::LaplaceLogLikelihood)(sim, data)
     n = length(data)
@@ -56,31 +150,46 @@ function (ll::LaplaceLogLikelihood)(sim, data)
 end
 
 """
-    CustomLoss{F}
+    CustomLoss(f; chi2_calibrated=nothing)
 
-Wrap an arbitrary user-provided loss function `f(sim, data)`."""
+Wrap an arbitrary user-provided loss function `f(sim, data)`. Set
+`chi2_calibrated=true` if `f` returns a `-2 log L`, or `false` if it does not;
+with `false`, profiling with the default χ² threshold warns."""
 struct CustomLoss{F} <: AbstractLikelihood
     f::F
+    calibrated::Union{Bool,Nothing}
 end
+CustomLoss(f; chi2_calibrated::Union{Bool,Nothing}=nothing) = CustomLoss(f, chi2_calibrated)
+chi2_calibrated(c::CustomLoss) = c.calibrated
 
 function (c::CustomLoss)(sim, data)
     return c.f(sim, data)
 end
 
 """
-    GaussianNLL(σ)
+    GaussianNLL(σ; transform=:none)
 
-Gaussian negative log-likelihood on the original (linear) scale with known
-noise standard deviation, on the `-2 log L` scale (constants omitted):
+Gaussian negative log-likelihood with known noise standard deviation, on the
+`-2 log L` scale (constants omitted):
 
-    Σ_k Σ_t ((sim_k(t) - data_k(t)) / σ_k)²
+    Σ_k Σ_t ((g(sim_k(t)) - g(data_k(t))) / σ_k)²
 
-`σ` may be a scalar or one value per data channel. With known σ the χ²₁
-threshold 3.8415 gives approximate 95% profile-likelihood intervals."""
-struct GaussianNLL <: AbstractLikelihood
+`σ` may be a scalar or one value per data channel, given on the scale of the
+transformed data. `transform` selects `g`: `:none` (default), `:log`, `:log1p`,
+`:sqrt`, or `BoxCox(λ)`. Missing observations (`NaN`) are skipped. With the
+correct σ the χ²₁ threshold 3.8415 gives approximate 95% intervals.
+
+The Jacobian of `g` is omitted: it does not depend on the parameters and
+cancels in profile differences. It matters only when comparing likelihoods
+under different transforms."""
+struct GaussianNLL{T<:AbstractObsTransform} <: AbstractLikelihood
     sigma_per_channel::Vector{Float64}
+    transform::T
 end
-GaussianNLL(σ::Real) = GaussianNLL(Float64[σ])
+GaussianNLL(σ::AbstractVector{<:Real}; transform=:none) =
+    GaussianNLL(collect(Float64, σ), _obs_transform(transform))
+GaussianNLL(σ::Real; transform=:none) = GaussianNLL(Float64[σ]; transform=transform)
+chi2_calibrated(::GaussianNLL) = true
 
 function (ll::GaussianNLL)(sim, data)
     nch = size(data, 1)
@@ -89,9 +198,8 @@ function (ll::GaussianNLL)(sim, data)
         σ = ll.sigma_per_channel[min(k, length(ll.sigma_per_channel))]
         inv_σ2 = 1.0 / (σ * σ)
         for t in 1:size(data, 2)
-            d = data[k, t]
-            isnan(d) && continue
-            r = sim[k, t] - d
+            r = _residual(ll.transform, sim[k, t], data[k, t])
+            r === nothing && continue
             total += r * r * inv_σ2
         end
     end
@@ -99,29 +207,136 @@ function (ll::GaussianNLL)(sim, data)
 end
 
 """
-    ProfiledGaussianNLL()
+    ProfiledGaussianNLL(; per_channel=false, transform=:none)
 
-Gaussian `-2 log L` with a common unknown σ profiled out analytically:
+Gaussian `-2 log L` with the unknown noise variance profiled out analytically
+(constants omitted).
 
-    N · log(RSS / N)
+- `per_channel=false`: one σ for all channels, `N · log(RSS / N)`, where `RSS`
+  is the residual sum of squares over all non-missing observations and `N`
+  their number.
+- `per_channel=true`: one σ_k per channel (data row),
+  `Σ_k n_k · log(RSS_k / n_k)`. Use this when channels have different units or
+  noise levels; the intervals do not change when a channel is rescaled.
 
-where `RSS` is the residual sum of squares over all non-missing observations
-and `N` their number. This is the likelihood implied by the MICA BIC
-`N log(RSS/N) + p log N`, so detection and profiling use the same likelihood;
-the χ²₁ threshold applies directly on this scale."""
-struct ProfiledGaussianNLL <: AbstractLikelihood end
+`transform` is applied to simulation and data as in [`GaussianNLL`](@ref).
+Missing observations (`NaN`) are skipped. The χ²₁ threshold applies to
+differences of this loss (likelihood-ratio statistic with σ as a nuisance
+parameter); coverage is close to nominal once each channel has about 30 or more
+observations and somewhat below nominal for fewer."""
+struct ProfiledGaussianNLL{T<:AbstractObsTransform} <: AbstractLikelihood
+    per_channel::Bool
+    transform::T
+end
+ProfiledGaussianNLL(; per_channel::Bool=false, transform=:none) =
+    ProfiledGaussianNLL(per_channel, _obs_transform(transform))
+chi2_calibrated(::ProfiledGaussianNLL) = true
 
-function (::ProfiledGaussianNLL)(sim, data)
-    rss = 0.0
-    n = 0
-    for k in 1:size(data, 1), t in 1:size(data, 2)
-        d = data[k, t]
-        isnan(d) && continue
-        r = sim[k, t] - d
-        rss += r * r
-        n += 1
+function (ll::ProfiledGaussianNLL)(sim, data)
+    total = 0.0
+    rss_all = 0.0
+    n_all = 0
+    for k in 1:size(data, 1)
+        rss = 0.0
+        n = 0
+        for t in 1:size(data, 2)
+            r = _residual(ll.transform, sim[k, t], data[k, t])
+            r === nothing && continue
+            rss += r * r
+            n += 1
+        end
+        if ll.per_channel
+            n > 0 && (total += n * log(max(rss, floatmin(Float64)) / n))
+        else
+            rss_all += rss
+            n_all += n
+        end
     end
-    return n * log(max(rss, floatmin(Float64)) / n)
+    ll.per_channel && return total
+    n_all == 0 && return 0.0
+    return n_all * log(max(rss_all, floatmin(Float64)) / n_all)
+end
+
+"""
+    LaplaceNLL(b; transform=:none)
+
+Laplace (absolute-error, L1) negative log-likelihood with known scale `b`, on
+the `-2 log L` scale (constants omitted):
+
+    Σ_k Σ_t 2 |g(sim_k(t)) - g(data_k(t))| / b_k
+
+for noise with density `exp(-|r|/b) / (2b)`. `b` may be a scalar or one value
+per data channel, on the scale of the transformed data; `transform` is as in
+[`GaussianNLL`](@ref). Missing observations (`NaN`) are skipped. With the
+correct `b` the χ²₁ threshold 3.8415 gives approximate 95% intervals."""
+struct LaplaceNLL{T<:AbstractObsTransform} <: AbstractLikelihood
+    scale_per_channel::Vector{Float64}
+    transform::T
+end
+LaplaceNLL(b::AbstractVector{<:Real}; transform=:none) =
+    LaplaceNLL(collect(Float64, b), _obs_transform(transform))
+LaplaceNLL(b::Real; transform=:none) = LaplaceNLL(Float64[b]; transform=transform)
+chi2_calibrated(::LaplaceNLL) = true
+
+function (ll::LaplaceNLL)(sim, data)
+    total = 0.0
+    for k in 1:size(data, 1)
+        b = ll.scale_per_channel[min(k, length(ll.scale_per_channel))]
+        for t in 1:size(data, 2)
+            r = _residual(ll.transform, sim[k, t], data[k, t])
+            r === nothing && continue
+            total += 2 * abs(r) / b
+        end
+    end
+    return total
+end
+
+"""
+    ProfiledLaplaceNLL(; per_channel=false, transform=:none)
+
+Laplace `-2 log L` with the unknown scale profiled out analytically
+(`b̂ = SAE / n`, constants omitted):
+
+- `per_channel=false`: one scale for all channels, `2N · log(SAE / N)`, where
+  `SAE` is the sum of absolute residuals over all non-missing observations and
+  `N` their number.
+- `per_channel=true`: one scale per channel, `Σ_k 2n_k · log(SAE_k / n_k)`;
+  the intervals do not change when a channel is rescaled.
+
+`transform` is as in [`GaussianNLL`](@ref). The χ²₁ threshold applies to
+differences of this loss; in simulations coverage of 95% intervals was 93–95%
+at 50 observations and 95% from about 200."""
+struct ProfiledLaplaceNLL{T<:AbstractObsTransform} <: AbstractLikelihood
+    per_channel::Bool
+    transform::T
+end
+ProfiledLaplaceNLL(; per_channel::Bool=false, transform=:none) =
+    ProfiledLaplaceNLL(per_channel, _obs_transform(transform))
+chi2_calibrated(::ProfiledLaplaceNLL) = true
+
+function (ll::ProfiledLaplaceNLL)(sim, data)
+    total = 0.0
+    sae_all = 0.0
+    n_all = 0
+    for k in 1:size(data, 1)
+        sae = 0.0
+        n = 0
+        for t in 1:size(data, 2)
+            r = _residual(ll.transform, sim[k, t], data[k, t])
+            r === nothing && continue
+            sae += abs(r)
+            n += 1
+        end
+        if ll.per_channel
+            n > 0 && (total += 2n * log(max(sae, floatmin(Float64)) / n))
+        else
+            sae_all += sae
+            n_all += n
+        end
+    end
+    ll.per_channel && return total
+    n_all == 0 && return 0.0
+    return 2n_all * log(max(sae_all, floatmin(Float64)) / n_all)
 end
 
 """
@@ -154,6 +369,7 @@ end
 Convenience: single σ applied to all channels.
 """
 GaussianLogNLL(σ::Real) = GaussianLogNLL(Float64[σ])
+chi2_calibrated(::GaussianLogNLL) = true
 
 function (ll::GaussianLogNLL)(sim, data)
     nch = size(data, 1)
@@ -197,17 +413,19 @@ function estimate_channel_sigma(sim, data; data_indices=nothing)
 end
 
 """
-    chi2_threshold(df=1, alpha=0.95)
+    chi2_threshold(df=1, level=0.95)
 
-Return the χ² threshold for the given degrees of freedom and confidence level.
+Return the `level` quantile of the χ² distribution with `df` degrees of freedom.
 
-For `df=1` and `alpha=0.95` this is the usual 3.8414588 used for approximate
-95% profile-likelihood confidence intervals."""
-function chi2_threshold(df::Int=1, alpha::Float64=0.95)
-    if df == 1 && alpha == 0.95
-        return 3.8414588206941285
-    end
-    error("Non-default chi2_threshold requires Distributions.jl; df=$df, alpha=$alpha")
+`chi2_threshold()` is 3.8414588, the margin for pointwise 95% profile-likelihood
+intervals. Use `df = 1` for one profiled parameter (pointwise intervals) and
+`df = p` for simultaneous intervals over `p` parameters."""
+function chi2_threshold(df::Integer=1, level::Real=0.95)
+    df >= 1 || throw(ArgumentError("df must be ≥ 1, got $df"))
+    0 < level < 1 || throw(ArgumentError("level must lie in (0, 1), got $level"))
+    df == 1 && level == 0.95 && return CHISQ_95
+    df == 2 && return -2 * log1p(-Float64(level))
+    return 2 * first(gamma_inc_inv(df / 2, Float64(level), 1 - Float64(level)))
 end
 
 """

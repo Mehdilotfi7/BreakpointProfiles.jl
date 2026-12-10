@@ -10,6 +10,7 @@ using NLopt
 using Optim
 using Printf
 using Random
+using SpecialFunctions: gamma_inc_inv
 using Statistics
 
 export AbstractPLEProblem,
@@ -36,6 +37,10 @@ export AbstractPLEProblem,
        GaussianLogNLL,
        GaussianNLL,
        ProfiledGaussianNLL,
+       LaplaceNLL,
+       ProfiledLaplaceNLL,
+       BoxCox,
+       chi2_calibrated,
        segment_parameters,
        solve_segments,
        refit_reference,

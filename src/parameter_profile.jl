@@ -469,6 +469,7 @@ function profile_parameter(
     opt = _maybe_polish(optimizer, options)
 
     verified = _verified_reference_loss(prob)
+    _check_calibration(prob, threshold, delta)
     margin = _margin(threshold, delta, verified)
     cur = _with_reference(prob, prob.best_params, verified)
     if options.refit_reference
@@ -533,6 +534,7 @@ function profile_all_parameters(
     idxs = indices === nothing ? collect(1:length(prob.best_params)) : indices
     opt = _maybe_polish(optimizer, options)
     verified = _verified_reference_loss(prob)
+    threshold === nothing && delta === nothing && _check_calibration(prob, nothing, nothing)
     margins = [_margin(threshold isa Vector ? threshold[k] : threshold,
                        delta isa Vector ? delta[k] : delta, verified)
                for k in eachindex(idxs)]

@@ -3,84 +3,155 @@ module BreakpointProfilesPlotsExt
 using BreakpointProfiles
 using Plots
 
+const _MARGINS = (left_margin=5Plots.mm, right_margin=3Plots.mm,
+                  top_margin=3Plots.mm, bottom_margin=8Plots.mm)
+const _FONTS = (tickfontsize=8, guidefontsize=9, titlefontsize=10, legendfontsize=7,
+                background_color_legend=RGBA(1, 1, 1, 0.85), foreground_color_legend=:gray70)
+
+"Integer tick positions (about six) for changepoint times."
+function _int_ticks(c)
+    lo, hi = extrema(c)
+    step = max(1, round(Int, (hi - lo) / 6))
+    return collect(lo:step:hi)
+end
+
+_grid(n) = (min(4, n), ceil(Int, n / min(4, n)))
+
+function _blank_unused!(fig, n, nrows, ncols)
+    for j in (n + 1):(nrows * ncols)
+        plot!(fig[j], axis=([], false), grid=false, legend=false)
+    end
+end
+
+_label(labels, k, default) = labels === nothing ? default : labels[k]
+
+"Compact text for a set of integers: runs of three or more become `a,…,b`."
+function _format_set(s::AbstractVector{<:Integer})
+    isempty(s) && return "∅"
+    v = sort(collect(s))
+    parts = String[]
+    i = 1
+    while i <= length(v)
+        j = i
+        while j < length(v) && v[j + 1] == v[j] + 1
+            j += 1
+        end
+        if j - i >= 2
+            push!(parts, "$(v[i]),…,$(v[j])")
+        else
+            append!(parts, string.(v[i:j]))
+        end
+        i = j + 1
+    end
+    return "{" * join(parts, ", ") * "}"
+end
+
 function BreakpointProfiles.plot_profiles(profiles::Vector{ProfileResult}; filename=nothing,
-                                          title::String="Profile-likelihood curves",
-                                          reference_bounds=nothing)
+                                          title::String="",
+                                          reference_bounds=nothing,
+                                          labels=nothing,
+                                          relative::Bool=true,
+                                          legend::Union{Bool,Symbol}=:top)
     n = length(profiles)
-    ncols = min(4, n)
-    nrows = ceil(Int, n / ncols)
-    fig = plot(layout=(nrows, ncols), size=(300 * ncols, 250 * nrows),
-               framestyle=:box, grid=true, gridalpha=0.3)
-    n_ident = 0
+    n == 0 && error("no profiles to plot")
+    labels !== nothing && length(labels) != n && error("labels must have one entry per profile")
+    ncols, nrows = _grid(n)
+    fig = plot(layout=(nrows, ncols), size=(330 * ncols, 270 * nrows),
+               framestyle=:box, grid=true, gridalpha=0.3; _MARGINS...)
     for (i, p) in enumerate(profiles)
-        p.identifiable && (n_ident += 1)
         perm = sortperm(p.values)
         vals = p.values[perm]
-        los = p.losses[perm]
+        base = relative ? p.best_loss : 0.0
+        los = p.losses[perm] .- base
+        thr = p.threshold - base
+        first_panel = legend !== false && i == 1
         use_log = all(vals .> 0) && (maximum(vals) / minimum(vals)) > 10.0
-        plot!(fig[i], vals, los, seriestype=:path, color=:steelblue, lw=1.0, label="")
-        scatter!(fig[i], vals, los, markersize=3, color=:steelblue, label="")
-        hline!(fig[i], [p.threshold], color=:crimson, ls=:dash, lw=0.8, label="")
-        vline!(fig[i], [p.best_value], color=:darkgreen, ls=:dash, lw=1.0, label="")
         if p.ci_lower < p.ci_upper
-            lo, hi = minmax(p.ci_lower, p.ci_upper)
-            vline!(fig[i], [lo, hi], color=:gold, alpha=0.25, label="")
+            vspan!(fig[i], [p.ci_lower, p.ci_upper], color=:gold, alpha=0.18,
+                   linealpha=0, label=first_panel ? "confidence interval" : "")
         end
         if reference_bounds !== nothing
+            # only the bounds the profile was extended past, so that the x axis
+            # keeps the range of the profile itself
             rlo, rhi = reference_bounds[1][p.index], reference_bounds[2][p.index]
-            vline!(fig[i], [rlo, rhi], color=:gray40, ls=:dot, lw=1.2, label="")
+            passed = [b for b in (rlo, rhi) if minimum(vals) < b < maximum(vals)]
+            isempty(passed) || vline!(fig[i], passed, color=:gray40, ls=:dot, lw=1.2,
+                                      label=first_panel ? "original bound" : "")
         end
-        plot!(fig[i], xlabel="parameter value", ylabel="loss", title=p.parameter,
-              titlefontsize=9, xscale=use_log ? :log10 : :identity,
-              tickfontsize=6, labelfontsize=7)
+        plot!(fig[i], vals, los, seriestype=:path, color=:steelblue, lw=1.2,
+              label=first_panel ? "profile" : "")
+        scatter!(fig[i], vals, los, markersize=2.5, color=:steelblue,
+                 markerstrokewidth=0, label="")
+        hline!(fig[i], [thr], color=:crimson, ls=:dash, lw=1.0,
+               label=first_panel ? "threshold" : "")
+        vline!(fig[i], [p.best_value], color=:darkgreen, ls=:dash, lw=1.2,
+               label=first_panel ? "estimate" : "")
+        left, right = BreakpointProfiles.profile_open_sides(p)
+        open = left && right ? " (open on both sides)" : left ? " (open below)" :
+               right ? " (open above)" : ""
+        plot!(fig[i], xlabel=_label(labels, i, p.parameter) * open,
+              ylabel=relative ? "Δ loss" : "loss",
+              xscale=use_log ? :log10 : :identity,
+              legend=first_panel ? (legend === true ? :top : legend) : false; _FONTS...)
     end
-    for j in (n + 1):(nrows * ncols)
-        plot!(fig[j], axis=([], false), grid=false)
-    end
-    ref_loss = profiles[1].best_loss
-    threshold = profiles[1].threshold
-    plot!(fig, plot_title="$title | ref loss=$(round(ref_loss, digits=2)) | " *
-                         "threshold=$(round(threshold, digits=2)) | identifiable=$n_ident/$n",
-          plot_titlefontsize=11)
+    _blank_unused!(fig, n, nrows, ncols)
+    isempty(title) || plot!(fig, plot_title=title, plot_titlefontsize=11)
     filename !== nothing && savefig(fig, filename)
     return fig
 end
 
-function BreakpointProfiles.plot_cp_profiles(cp_profiles::Vector{CPProfileResult}, threshold::Real;
+function BreakpointProfiles.plot_cp_profiles(cp_profiles::Vector{CPProfileResult},
+                                             threshold::Union{Real,Nothing}=nothing;
                                              filename=nothing,
-                                             title::String="Changepoint profile curves")
+                                             title::String="",
+                                             delta::Real=BreakpointProfiles.CHISQ_95,
+                                             labels=nothing,
+                                             relative::Bool=true,
+                                             zoom::Bool=true,
+                                             legend::Union{Bool,Symbol}=:top)
     n = length(cp_profiles)
-    ncols = min(4, n)
-    nrows = ceil(Int, n / ncols)
-    fig = plot(layout=(nrows, ncols), size=(400 * ncols, 300 * nrows),
-               framestyle=:box, grid=true, gridalpha=0.3)
-    n_ident = 0
+    n == 0 && error("no changepoint profiles to plot")
+    labels !== nothing && length(labels) != n && error("labels must have one entry per profile")
+    ncols, nrows = _grid(n)
+    fig = plot(layout=(nrows, ncols), size=(360 * ncols, 280 * nrows),
+               framestyle=:box, grid=true, gridalpha=0.3; _MARGINS...)
     for (i, cp) in enumerate(cp_profiles)
-        cands = cp.candidate_cps
-        los = cp.losses
-        lo, hi, id = BreakpointProfiles.cp_ci(cp, Float64(threshold))
-        id && (n_ident += 1)
-        perm = sortperm(cands)
-        cands = cands[perm]
-        los = los[perm]
-        plot!(fig[i], cands, los, seriestype=:path, color=:steelblue, lw=1.5, label="")
-        scatter!(fig[i], cands, los, markersize=3, color=:steelblue, label="")
-        hline!(fig[i], [threshold], color=:crimson, ls=:dash, lw=0.8, label="")
-        vline!(fig[i], [cp.original_cp], color=:darkgreen, ls=:dash, lw=1.0, label="")
-        if !ismissing(lo) && !ismissing(hi)
-            vline!(fig[i], [lo], color=:gold, ls=:dash, lw=1.5, label="")
-            vline!(fig[i], [hi], color=:gold, ls=:dash, lw=1.5, label="")
+        thr = threshold === nothing ? cp.best_loss + Float64(delta) : Float64(threshold)
+        cs = BreakpointProfiles.cp_confidence_set(cp, thr)
+        perm = sortperm(cp.candidate_cps)
+        cands = cp.candidate_cps[perm]
+        base = relative ? cp.best_loss : 0.0
+        los = cp.losses[perm] .- base
+        thr_y = thr - base
+        first_panel = legend !== false && i == 1
+        plot!(fig[i], cands, los, seriestype=:path, color=:steelblue, lw=1.2,
+              label=first_panel ? "profile" : "")
+        scatter!(fig[i], cands, los, markersize=3, color=:steelblue,
+                 markerstrokewidth=0, label="")
+        if !isempty(cs.set)
+            in_set = [c in cs.set for c in cands]
+            scatter!(fig[i], cands[in_set], los[in_set], markersize=5, color=:gold,
+                     markerstrokecolor=:black, markerstrokewidth=0.6,
+                     label=first_panel ? "confidence set" : "")
         end
-        ci_text = ismissing(lo) ? "CI = [-, -]" : "CI = [$lo, $hi]"
-        plot!(fig[i], xlabel="candidate changepoint", ylabel="loss",
-              title="CP $(cp.cp_index) (original=$(cp.original_cp))\n$ci_text, identifiable=$id",
-              titlefontsize=9, tickfontsize=6, labelfontsize=7)
+        hline!(fig[i], [thr_y], color=:crimson, ls=:dash, lw=1.0,
+               label=first_panel ? "threshold" : "")
+        vline!(fig[i], [cp.original_cp], color=:darkgreen, ls=:dash, lw=1.5,
+               label=first_panel ? "detected" : "")
+        notes = String[]
+        length(cs.components) > 1 && push!(notes, "$(length(cs.components)) groups")
+        (cs.censored_lower || cs.censored_upper) && push!(notes, "reaches window edge")
+        head = _label(labels, i, "changepoint $(cp.cp_index)")
+        ttl = "$head: CS = $(_format_set(cs.set))" *
+              (isempty(notes) ? "" : " (" * join(notes, ", ") * ")")
+        margin = thr - cp.best_loss
+        lo_y = minimum(filter(isfinite, los); init=0.0)
+        ylims = zoom ? (lo_y - 0.1 * margin, lo_y + 5 * margin) : :auto
+        plot!(fig[i], xlabel="changepoint time", ylabel=relative ? "Δ loss" : "loss",
+              title=ttl, ylims=ylims, xticks=_int_ticks(cands), legend=first_panel ? (legend === true ? :top : legend) : false; _FONTS...)
     end
-    for j in (n + 1):(nrows * ncols)
-        plot!(fig[j], axis=([], false), grid=false)
-    end
-    plot!(fig, plot_title="$title | threshold=$(round(Float64(threshold), digits=2)) | " *
-                         "identifiable=$n_ident/$n", plot_titlefontsize=11)
+    _blank_unused!(fig, n, nrows, ncols)
+    isempty(title) || plot!(fig, plot_title=title, plot_titlefontsize=11)
     filename !== nothing && savefig(fig, filename)
     return fig
 end

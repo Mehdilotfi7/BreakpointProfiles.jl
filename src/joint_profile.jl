@@ -335,6 +335,7 @@ function profile_parameter_joint(
     isempty(prob.best_params) && error("ODEChangepointPLEProblem.best_params must be set")
     opt = _maybe_polish(optimizer, options)
     verified = _verified_reference_loss(prob)
+    _check_calibration(prob, threshold, delta)
     margin = _margin(threshold, delta, verified)
 
     space = CPSearchSpace(prob.changepoints, window, prob.n_obs; step=step, min_seg=min_seg)
@@ -442,6 +443,7 @@ function profile_all_parameters_joint(
     idxs = indices === nothing ? collect(1:length(prob.best_params)) : indices
     opt = _maybe_polish(optimizer, options)
     verified = _verified_reference_loss(prob)
+    threshold === nothing && delta === nothing && _check_calibration(prob, nothing, nothing)
     margins = [_margin(threshold isa Vector ? threshold[k] : threshold,
                        delta isa Vector ? delta[k] : delta, verified)
                for k in eachindex(idxs)]

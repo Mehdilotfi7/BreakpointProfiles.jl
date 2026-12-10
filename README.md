@@ -139,24 +139,36 @@ profiling method or confidence threshold.
 
 ## Losses and thresholds
 
-The loss must be `-2 log L` of the observation model for the χ²₁ threshold
-(`delta = 3.8415`, 95%) to be meaningful, and it should be the same likelihood
-that was used to detect the changepoints (loss consistency).
+The default margin `delta = 3.8415` (χ²₁, 95%) is valid only if the loss is
+`-2 log L` of a correctly specified observation model. See the documentation
+page "Choosing a loss and threshold" for derivations.
 
 - `GaussianNLL(σ)`: Gaussian errors with known per-channel σ,
   `Σ ((sim - data)/σ)²`.
 - `ProfiledGaussianNLL()`: Gaussian errors with one unknown σ profiled out,
-  `N log(RSS/N)` — the likelihood implied by the MICA BIC.
-- `GaussianLogNLL(σ)`, `GaussianLogLikelihood(σ)`: Gaussian errors on log scale.
+  `N log(RSS/N)`. With `per_channel=true`, one σ per channel,
+  `Σ_k n_k log(RSS_k/n_k)`; intervals then do not depend on channel units.
+- `transform = :log`, `:log1p`, `:sqrt` or `BoxCox(λ)` in these losses
+  puts the noise model on a transformed scale. `GaussianLogNLL(σ)` is the older
+  known-σ log-scale loss (`GaussianLogLikelihood` is deprecated).
 - **Raw RSS** equals `-2 log L` only if σ = 1; otherwise intervals are wrong
-  by a factor σ.
-- **Laplace (L1) losses:** Wilks' theorem does not apply. Pass a user-derived
-  `delta` (or absolute `threshold`).
+  by a factor σ. Use `ProfiledGaussianNLL` instead.
+- `LaplaceNLL(b)` and `ProfiledLaplaceNLL(; per_channel)`: Laplace (L1) errors,
+  `2 Σ |sim - data|/b` and `2N log(SAE/N)`, with the same transforms.
+- **`LaplaceLogLikelihood(b)`** returns `-log L`, half the `-2 log L`; with the
+  correct `b` use `delta = 3.8415/2`.
+- Other losses need a user-supplied `delta` or `threshold`.
+  `chi2_calibrated(loss)` reports whether a built-in loss is on the `-2 log L`
+  scale, and profiling a loss known not to be warns once.
+- `chi2_threshold(df, level)` returns any χ² quantile, e.g. `df = p` for
+  simultaneous intervals.
 
 The threshold is `reference_loss + delta`. By default the reference fit is
-re-optimised before profiling (`ProfileOptions(refit_reference=true)`), and if
-a profile finds a better optimum the reference is replaced and all profiles
-are recomputed (`allow_better_optimum=true`).
+re-optimized before profiling (`ProfileOptions(refit_reference=true)`), so if
+the changepoints were detected with a different loss, the parameters are
+re-estimated under the profiling likelihood first. If a profile finds a better
+optimum, the reference is replaced and all profiles are recomputed
+(`allow_better_optimum=true`).
 
 ## Profiling options
 
