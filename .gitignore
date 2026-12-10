@@ -6,3 +6,4 @@
 __pycache__/
 .DS_Store
 /Manifest.toml
+/examples/sir_output/

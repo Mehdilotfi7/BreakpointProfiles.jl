@@ -67,6 +67,31 @@ cp_prof = profile_changepoint(prob, 1; window=7)
 summary = ple_summary([prof])
 ```
 
+## Examples
+
+The `examples/` folder contains runnable scripts (run from the repository
+root; they use Plots.jl for the figures):
+
+- `baseline_and_changepoint.jl`: linear and piecewise linear model with known
+  answers; baseline, conditional, changepoint and joint profiles. It also
+  regenerates the figures of the documentation.
+- `sir_changepoints.jl`: nonlinear SIR model with two changepoints in the
+  transmission rate and noisy, log-normal observations; reference fit,
+  conditional profiles with extension beyond the bounds, changepoint profiles
+  and joint profiles (coordinate search). Results and figures are written to
+  `examples/sir_output/`.
+- `sir_baseline.jl`: the same SIR model without changepoints, profiled with
+  `BaselinePLEProblem`.
+
+```bash
+julia --project=. examples/baseline_and_changepoint.jl
+julia --project=. -t 16 examples/sir_changepoints.jl
+julia --project=. -t 16 examples/sir_baseline.jl
+```
+
+The two SIR scripts reproduce the nonlinear example in the supplementary
+material of the application note.
+
 ## Baseline profile likelihood without changepoints
 
 Use `BaselinePLEProblem` when the model has no changepoints or when you want a

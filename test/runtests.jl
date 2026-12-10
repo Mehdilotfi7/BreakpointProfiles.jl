@@ -13,5 +13,6 @@ using Test
     include("test_extension.jl")
     include("test_plotting.jl")
     include("test_ple_sanity.jl")
+    include("test_analytical.jl")
     include("test_regressions.jl")
 end

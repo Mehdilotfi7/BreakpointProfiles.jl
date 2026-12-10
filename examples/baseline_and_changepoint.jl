@@ -1,3 +1,17 @@
+# Baseline and changepoint-aware profiling for two ODE models with exact
+# solutions (see the docs page "Analytical examples" for the derivation and the
+# exact profiles and intervals):
+#
+#   without changepoint: u̇ = a,    u(0) = u0  ⇒  u(t) = u0 + a t
+#   with changepoint:    u̇ = a(t), u(0) = u0, a(t) = a1 (t ≤ τ), a2 (t > τ);
+#                        u0 is global, a is segment-specific. Integrating
+#                        segment by segment and restarting at τ from u(τ):
+#                        u(t) = u0 + a1 t                  (t ≤ τ)
+#                        u(t) = u0 + a1 τ + a2 (t − τ)     (t > τ)
+#
+# Both models are evaluated with these exact solutions, not with a numerical
+# ODE solver. Data: t = 0..50, no noise; loss: sum of squares (the -2
+# log-likelihood for Gaussian errors with σ = 1).
 using BreakpointProfiles
 using DataFrames
 using Plots
@@ -5,6 +19,7 @@ using Plots
 optimizer = NLoptPLEConfig(algorithm=:LN_BOBYQA, xtol_rel=1e-5, maxeval=2000)
 options = ProfileOptions(samplesize=20, polish=false, smooth_jumps=false)
 
+# exact solution of u̇ = a: u(t) = u0 + a t
 baseline_objective = p -> sum((p[1] .+ p[2] .* (0:50) .- (5.0 .+ 0.2 .* (0:50))).^2)
 baseline = BaselinePLEProblem(
     objective = baseline_objective,
@@ -12,16 +27,17 @@ baseline = BaselinePLEProblem(
     best_loss = 0.0,
     lb = [0.0, 0.0],
     ub = [10.0, 1.0],
-    param_names = ["u0", "r"]
+    param_names = ["u0", "a"]
 )
 baseline_profiles = profile_all_parameters(baseline; options=options, optimizer=optimizer)
 println("Baseline model")
 show(ple_summary(baseline_profiles), allcols=true, allrows=true)
 
+# exact solution of u̇ = a(t) with the rate switching from a1 to a2 at cp
 function piecewise_linear(params, cps)
-    u0, r1, r2 = params
+    u0, a1, a2 = params
     cp = cps[1]
-    values = [t < cp ? u0 + r1 * t : u0 + r1 * cp + r2 * (t - cp) for t in 0:50]
+    values = [t < cp ? u0 + a1 * t : u0 + a1 * cp + a2 * (t - cp) for t in 0:50]
     return reshape(values, 1, :)
 end
 
@@ -37,7 +53,7 @@ changepoint_problem = ODEChangepointPLEProblem(
     best_loss = 0.0,
     lb = [0.0, 0.0, 0.0],
     ub = [10.0, 1.0, 1.0],
-    param_names = ["u0", "r1", "r2"],
+    param_names = ["u0", "a1", "a2"],
     n_global = 1,
     n_segment_specific = 1
 )

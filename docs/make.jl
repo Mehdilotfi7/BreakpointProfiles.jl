@@ -17,6 +17,7 @@ makedocs(
         "Profiling options" => "profiling_options.md",
         "Choosing a loss and threshold" => "loss_and_threshold.md",
         "Examples" => "examples.md",
+        "Analytical examples" => "analytical_examples.md",
         "API" => "api.md"
     ],
     remotes = nothing
