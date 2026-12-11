@@ -29,3 +29,18 @@ end
     @test ext._format_set(Int[]) == "∅"
     @test ext._int_ticks([13, 14, 20, 27]) == collect(13:2:27)
 end
+
+@testset "Extension beyond the original bounds is shaded" begin
+    inside = synthetic_profile("x", 1, 1.0, 0.0, 0.8, 1.2, true,
+                               [0.8, 1.0, 1.2], [5.0, 0.0, 5.0])
+    extended = synthetic_profile("y", 2, 1.0, 0.0, 0.2, 1.2, true,
+                                 [0.2, 0.5, 1.0, 1.2], [1.0, 0.5, 0.0, 5.0])
+    lb, ub = [0.5, 0.5], [1.5, 1.5]
+    fig = plot_profiles([inside, extended]; reference_bounds=(lb, ub))
+    labels = [s[:label] for s in fig.series_list]
+    @test "beyond original bound" in labels      # legend entry in the first panel
+    @test "original bound" in labels
+    # no extension: no extension legend entries
+    fig2 = plot_profiles([inside]; reference_bounds=([0.5], [1.5]))
+    @test !("beyond original bound" in [s[:label] for s in fig2.series_list])
+end

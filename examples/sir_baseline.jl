@@ -86,5 +86,10 @@ CSV.write(joinpath(OUT, "sir_baseline_extension.csv"), extension_summary(base, b
 CSV.write(joinpath(OUT, "sir_baseline_runtimes.csv"),
           DataFrame(step=["reference", "baseline", "extension"], seconds=[t_ref, t_base, t_ext]))
 
-savefig(plot_profiles(base_ext; labels=["log₁₀ γ", "ρ", "log₁₀ I₀", "log₁₀ β"]), joinpath(FIG, "sir_baseline_profiles.pdf"))
+# Figure: PDF in examples/sir_output/, PNG for the documentation page.
+const DOCS_FIG = joinpath(@__DIR__, "..", "docs", "src", "assets", "sir")
+mkpath(DOCS_FIG)
+fig = plot_profiles(base_ext; labels=["log₁₀ γ", "ρ", "log₁₀ I₀", "log₁₀ β"], reference_bounds=(lb, ub))
+savefig(fig, joinpath(FIG, "sir_baseline_profiles.pdf"))
+savefig(fig, joinpath(DOCS_FIG, "sir_baseline_profiles.png"))
 println("\nDone.")

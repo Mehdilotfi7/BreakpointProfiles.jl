@@ -105,9 +105,12 @@ dashed), the estimate (green dashed) and the confidence interval (shaded).
 - `labels` replaces the parameter names on the x axes (one entry per profile).
   The x label notes when an interval is open below or above.
 - `reference_bounds = (lb, ub)` (vectors indexed by parameter index, e.g. the
-  problem bounds) draws each bound that a profile extends past as a gray dotted
-  line, which marks the extended part of profiles returned by
-  [`extend_profiles`](@ref).
+  problem bounds) shades the part of each profile that lies beyond these bounds
+  (purple), i.e. the part added by [`extend_profile`](@ref) or
+  [`extend_profiles`](@ref), and draws each bound the profile passes as a gray
+  dotted line. Both get a legend entry in the first panel. The confidence
+  interval is then shaded only inside the bounds, so that the extension keeps
+  its own color.
 - `legend` places one legend in the first panel (a Plots position such as
   `:top`, the default, or `:topleft`); `false` hides it. `title` adds
   an overall title."""

@@ -117,8 +117,17 @@ CSV.write(joinpath(OUT, "sir_runtimes.csv"),
           DataFrame(step=["reference", "conditional", "extension", "changepoint", "joint"],
                     seconds=[t_ref, t_cond, t_ext, t_cp, t_joint]))
 
+# Figures: PDFs in examples/sir_output/, PNGs for the documentation page
+# "SIR example" in docs/src/assets/sir/.
+const DOCS_FIG = joinpath(@__DIR__, "..", "docs", "src", "assets", "sir")
+mkpath(DOCS_FIG)
 const LABELS = ["log₁₀ γ", "ρ", "log₁₀ I₀", "log₁₀ β₁", "log₁₀ β₂", "log₁₀ β₃"]
-savefig(plot_profiles(cond_ext; labels=LABELS, reference_bounds=(lb, ub)), joinpath(FIG, "sir_conditional_profiles.pdf"))
-savefig(plot_cp_profiles(cps; labels=["τ₁", "τ₂"]), joinpath(FIG, "sir_changepoint_profiles.pdf"))
-savefig(plot_profiles(joint; labels=LABELS), joinpath(FIG, "sir_joint_profiles.pdf"))
+figs = Dict(
+    "sir_conditional_profiles" => plot_profiles(cond_ext; labels=LABELS, reference_bounds=(lb, ub)),
+    "sir_changepoint_profiles" => plot_cp_profiles(cps; labels=["τ₁", "τ₂"], legend=:topleft),
+    "sir_joint_profiles" => plot_profiles(joint; labels=LABELS, reference_bounds=(lb, ub)))
+for (name, fig) in figs
+    savefig(fig, joinpath(FIG, name * ".pdf"))
+    savefig(fig, joinpath(DOCS_FIG, name * ".png"))
+end
 println("\nDone.")

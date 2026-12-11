@@ -5,6 +5,7 @@ using Plots
 
 const _MARGINS = (left_margin=5Plots.mm, right_margin=3Plots.mm,
                   top_margin=3Plots.mm, bottom_margin=8Plots.mm)
+const _EXT_COLOR = :mediumpurple
 const _FONTS = (tickfontsize=8, guidefontsize=9, titlefontsize=10, legendfontsize=7,
                 background_color_legend=RGBA(1, 1, 1, 0.85), foreground_color_legend=:gray70)
 
@@ -56,6 +57,8 @@ function BreakpointProfiles.plot_profiles(profiles::Vector{ProfileResult}; filen
     n == 0 && error("no profiles to plot")
     labels !== nothing && length(labels) != n && error("labels must have one entry per profile")
     ncols, nrows = _grid(n)
+    any_extended = reference_bounds !== nothing && any(p -> minimum(p.values) < reference_bounds[1][p.index] ||
+                                                         maximum(p.values) > reference_bounds[2][p.index], profiles)
     fig = plot(layout=(nrows, ncols), size=(330 * ncols, 270 * nrows),
                framestyle=:box, grid=true, gridalpha=0.3; _MARGINS...)
     for (i, p) in enumerate(profiles)
@@ -66,17 +69,29 @@ function BreakpointProfiles.plot_profiles(profiles::Vector{ProfileResult}; filen
         thr = p.threshold - base
         first_panel = legend !== false && i == 1
         use_log = all(vals .> 0) && (maximum(vals) / minimum(vals)) > 10.0
-        if p.ci_lower < p.ci_upper
-            vspan!(fig[i], [p.ci_lower, p.ci_upper], color=:gold, alpha=0.18,
+        # confidence interval (gold); with reference bounds, only the part inside
+        # them, so that the extension beyond the bounds keeps its own color
+        cl, cu = p.ci_lower, p.ci_upper
+        if reference_bounds !== nothing
+            cl = max(cl, reference_bounds[1][p.index])
+            cu = min(cu, reference_bounds[2][p.index])
+        end
+        if cl < cu
+            vspan!(fig[i], [cl, cu], color=:gold, alpha=0.18,
                    linealpha=0, label=first_panel ? "confidence interval" : "")
         end
         if reference_bounds !== nothing
-            # only the bounds the profile was extended past, so that the x axis
-            # keeps the range of the profile itself
+            # shade the part of the profile beyond the original bounds (profile
+            # extension) and mark the bounds; only bounds the profile passed are
+            # drawn, so that the x axis keeps the range of the profile itself
             rlo, rhi = reference_bounds[1][p.index], reference_bounds[2][p.index]
-            passed = [b for b in (rlo, rhi) if minimum(vals) < b < maximum(vals)]
-            isempty(passed) || vline!(fig[i], passed, color=:gray40, ls=:dot, lw=1.2,
-                                      label=first_panel ? "original bound" : "")
+            vmin, vmax = minimum(vals), maximum(vals)
+            vmin < rlo && vspan!(fig[i], [vmin, rlo], color=_EXT_COLOR, alpha=0.25,
+                                 linealpha=0, label="")
+            vmax > rhi && vspan!(fig[i], [rhi, vmax], color=_EXT_COLOR, alpha=0.25,
+                                 linealpha=0, label="")
+            passed = [b for b in (rlo, rhi) if vmin < b < vmax]
+            isempty(passed) || vline!(fig[i], passed, color=:gray40, ls=:dot, lw=1.2, label="")
         end
         plot!(fig[i], vals, los, seriestype=:path, color=:steelblue, lw=1.2,
               label=first_panel ? "profile" : "")
@@ -86,6 +101,12 @@ function BreakpointProfiles.plot_profiles(profiles::Vector{ProfileResult}; filen
                label=first_panel ? "threshold" : "")
         vline!(fig[i], [p.best_value], color=:darkgreen, ls=:dash, lw=1.2,
                label=first_panel ? "estimate" : "")
+        if first_panel && any_extended
+            # legend entries for the extension, which may be in another panel
+            scatter!(fig[i], [NaN], [NaN], marker=:rect, markersize=7, color=_EXT_COLOR,
+                     alpha=0.35, markerstrokewidth=0, label="beyond original bound")
+            plot!(fig[i], [NaN], [NaN], color=:gray40, ls=:dot, lw=1.2, label="original bound")
+        end
         left, right = BreakpointProfiles.profile_open_sides(p)
         open = left && right ? " (open on both sides)" : left ? " (open below)" :
                right ? " (open above)" : ""
