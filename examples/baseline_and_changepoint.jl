@@ -64,27 +64,29 @@ show(ple_summary(conditional), allcols=true, allrows=true)
 
 cp_profile = profile_changepoint(changepoint_problem, 1; window=7, optimizer=optimizer)
 println("\nChangepoint profile")
-println(cp_profile)
+show(cp_summary([cp_profile]), allcols=true, allrows=true)
 
 joint = profile_all_parameters_joint(
     changepoint_problem;
-    indices=[1],
     window=4,
     n_points=20,
     optimizer=optimizer,
     parallel_over_parameters=false
 )
-println("\nJoint profile")
+println("\nJoint profiles")
 show(ple_summary(joint), allcols=true, allrows=true)
 
 figure_dir = joinpath(@__DIR__, "..", "docs", "src", "assets", "examples")
 mkpath(figure_dir)
-fig = plot_profiles(baseline_profiles; title="Baseline profile likelihood")
+fig = plot_profiles(baseline_profiles; labels=["u₀", "a"],
+                    title="Without changepoint: baseline profiles")
 savefig(fig, joinpath(figure_dir, "baseline_profiles.png"))
-fig = plot_profiles(conditional; title="Conditional profile likelihood")
+fig = plot_profiles(conditional; labels=["u₀", "a⁽¹⁾", "a⁽²⁾"],
+                    title="With changepoint: conditional profiles (τ = 20 fixed)")
 savefig(fig, joinpath(figure_dir, "conditional_profiles.png"))
-fig = plot_cp_profiles([cp_profile]; title="Changepoint profile likelihood")
+fig = plot_cp_profiles([cp_profile]; labels=["τ"], title="Changepoint profile")
 savefig(fig, joinpath(figure_dir, "changepoint_profile.png"))
-fig = plot_profiles(joint; title="Joint profile likelihood")
+fig = plot_profiles(joint; labels=["u₀", "a⁽¹⁾", "a⁽²⁾"],
+                    title="With changepoint: joint profiles (τ re-fitted, w = 4)")
 savefig(fig, joinpath(figure_dir, "joint_profile.png"))
 println("\nSaved documentation figures to $figure_dir")

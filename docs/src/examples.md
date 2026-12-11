@@ -1,101 +1,71 @@
 # Examples
 
-## Baseline and changepoint-aware profiling
+The repository contains two worked examples. Both are run from the package
+root and write their figures with the Plots.jl extension.
 
-The runnable example `examples/baseline_and_changepoint.jl` compares an ODE
-model without changepoints with one that has a single changepoint:
+## Analytical examples
 
-* without changepoint: ``\dot u = a``, ``u(0) = u_0``, with solution
-  ``u(t) = u_0 + a\,t``;
-* with changepoint: ``\dot u = a(t)``, ``u(0) = u_0``, where the rate is
-  segment-specific, ``a(t) = a^{(1)}`` before and ``a^{(2)}`` after the
-  changepoint, and ``u_0`` is global. Integrating segment by segment and
-  restarting at the changepoint from the state reached there gives a
-  continuous, piecewise-linear solution.
-
-The script evaluates both models with these exact solutions instead of a
-numerical solver, so the results can be checked against closed-form answers.
-The page [Analytical examples](analytical_examples.md) derives every step by
-hand: model, solution, loss, best fit, profiles, threshold and intervals. The
-example demonstrates the complete workflow using a local BOBYQA optimizer:
-
-1. Baseline parameter profiles with `BaselinePLEProblem` and
-   `profile_all_parameters`.
-2. Conditional parameter profiles with changepoints fixed.
-3. A changepoint-location profile with all parameters re-optimized.
-4. A joint parameter profile with the changepoint treated as a nuisance
-   variable.
-
-Run it from the package root:
+`examples/baseline_and_changepoint.jl` profiles two ODE models with exact
+solutions: ``\dot u = a`` without a changepoint, and ``\dot u = a(t)`` with a
+segment-specific rate that changes from ``a^{(1)}`` to ``a^{(2)}`` at one
+changepoint. Because their profiles have closed forms, the package results can
+be compared with exact values. The page
+[Analytical examples](analytical_examples.md) derives every step by hand
+(model, solution, loss, best fit, profiles, threshold and intervals) and shows
+that the package reproduces all of them, with figures of all four profile
+types.
 
 ```bash
 julia --project=. examples/baseline_and_changepoint.jl
 ```
 
-The true parameters are `u0 = 5`, `a = 0.2` without changepoint, and
-`u0 = 5`, `a1 = 0.2` and `a2 = 0.5` with the changepoint at
-day 20. Both use residual-sum-of-squares objectives and the
-95% Wilks threshold `χ²(1, 0.95) = 3.8415`.
+## SIR example
 
-| Analysis | Quantity | Estimate | Approximate 95% interval |
-|---|---|---:|---:|
-| Baseline | `u0` | 5.0 | [4.459, 5.541] |
-| Baseline | `a` | 0.2 | [0.181, 0.219] |
-| Conditional | `u0` | 5.0 | [4.225, 5.775] |
-| Conditional | `a1` | 0.2 | [0.146, 0.254] |
-| Conditional | `a2` | 0.5 | [0.466, 0.534] |
-| Joint | `u0` | 5.0 | [4.182, 5.844] |
-| Changepoint location | day | 20 | [16, 24] |
+`examples/sir_changepoints.jl` and `examples/sir_baseline.jl` profile a
+nonlinear SIR model with noisy data, with two changepoints in the transmission
+rate and without changepoints. They include a reference fit, conditional
+profiles with an extension beyond the bounds, changepoint profiles and joint
+profiles. The page [SIR example](sir_example.md) describes the model, the
+observation model, the loss and threshold, the settings, the results and the
+figures.
 
-The joint interval for `u0` is wider than the conditional interval because the
-changepoint location is estimated rather than held fixed. The changepoint
-profile reaches its minimum at day 20, and its sub-threshold region contains
-the true transition. These are validation examples with known answers, not
-estimates of runtime or performance on large models.
+```bash
+julia --project=. -t 16 examples/sir_changepoints.jl
+julia --project=. -t 16 examples/sir_baseline.jl
+```
 
-### Baseline profiles
+## Typical workflow and plotting
 
-![Baseline parameter profile-likelihood curves](assets/examples/baseline_profiles.png)
-
-### Conditional profiles
-
-![Conditional parameter profile-likelihood curves with the changepoint fixed](assets/examples/conditional_profiles.png)
-
-### Changepoint-location profile
-
-![Profile likelihood for the changepoint location](assets/examples/changepoint_profile.png)
-
-### Joint profile
-
-![Joint profile likelihood with the changepoint re-optimized](assets/examples/joint_profile.png)
-
-## Analytical test models
-
-The two models of the example above, their exact solutions and the exact
-profiles and intervals of all four modes are derived step by step on the page
-[Analytical examples](analytical_examples.md). The test file
-`test/test_analytical.jl` checks the package against these values.
-
-## Plotting
-
-Loading `Plots.jl` enables the plotting extension, including `plot_profiles`:
+Loading Plots.jl enables `plot_profiles` and `plot_cp_profiles`. For a problem
+`prob` with detected changepoints:
 
 ```julia
 using BreakpointProfiles, Plots
 
-# Conditional parameter profiles (changepoints fixed)
-profiles = [profile_parameter(prob, i) for i in 1:length(prob)]
-plot_profiles(profiles; filename="profiles.png")
+# conditional profiles of all parameters (changepoints fixed)
+cond = profile_all_parameters(prob)
+print_summary_table(ple_summary(cond))
 
-# Joint parameter profiles (changepoints re-optimized)
-joint_profiles = [profile_parameter_joint(prob, i) for i in 1:length(prob)]
-plot_profiles(joint_profiles; filename="joint_profiles.png",
-              title="Joint profiles")
+# continue profiles that end open at a bound beyond it
+cond_ext = extend_profiles(prob, cond)
 
-# Changepoint profiles: each panel uses its own minimum + 3.84 as threshold
-cp_profiles = profile_all_changepoints(prob; window=7)
-plot_cp_profiles(cp_profiles; filename="cp_profiles.png")
+# the part beyond the original bounds is shaded in its own color
+plot_profiles(cond_ext; reference_bounds=(prob.lb, prob.ub),
+              filename="conditional.png")
+
+# changepoint profiles and confidence sets
+cps = profile_all_changepoints(prob; window=7)
+cp_summary(cps)
+plot_cp_profiles(cps; labels=["τ₁", "τ₂"], filename="changepoints.png")
+
+# joint profiles (changepoints re-fitted within ±window)
+joint = profile_all_parameters_joint(prob; window=3)
+plot_profiles(joint; filename="joint.png")
 ```
 
-Plotting is optional; `Plots.jl` is a weak dependency and is not installed as a
-required package dependency.
+`plot_profiles` takes `labels` (axis labels), `relative` (loss relative to the
+reference, default), `legend` (position, or `false`) and `title`.
+`plot_cp_profiles` uses each profile's own minimum plus `delta` (default 3.84)
+as threshold, marks the members of the confidence set and zooms in on the
+region near the threshold (`zoom = true`). Plots.jl is a weak dependency and is
+not installed with the package.

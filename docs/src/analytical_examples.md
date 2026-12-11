@@ -256,3 +256,46 @@ contribution of the uncertainty in the changepoint time. The upper end for
 ``u_0`` comes from ``\tau = 18`` and the lower end from ``\tau = 21``–``22``:
 an earlier change can be offset by a larger initial value, a later change by a
 smaller one.
+
+## Package results
+
+The script `examples/baseline_and_changepoint.jl` profiles both models with
+the package (local BOBYQA, numerical profiling; the models are evaluated with
+their exact solutions). It reproduces every exact value above:
+
+| Mode | Quantity | Exact 95% CI | Package 95% CI |
+|:--|:--|:--|:--|
+| Baseline | ``u_0`` | ``[4.45908,\ 5.54092]`` | ``[4.45908,\ 5.54092]`` |
+| Baseline | ``a`` | ``[0.181355,\ 0.218645]`` | ``[0.181355,\ 0.218645]`` |
+| Conditional | ``u_0`` | ``[4.22539,\ 5.77461]`` | ``[4.22539,\ 5.77461]`` |
+| Conditional | ``a^{(1)}`` | ``[0.14569,\ 0.25431]`` | ``[0.14569,\ 0.25431]`` |
+| Conditional | ``a^{(2)}`` | ``[0.46632,\ 0.53368]`` | ``[0.46632,\ 0.53368]`` |
+| Changepoint | ``\tau`` | ``\{16, \dots, 24\}`` | ``\{16, \dots, 24\}`` |
+| Joint | ``u_0`` | ``[4.18172,\ 5.84363]`` | ``[4.18172,\ 5.84363]`` |
+| Joint | ``a^{(1)}`` | ``[0.11560,\ 0.26837]`` | ``[0.11560,\ 0.26837]`` |
+| Joint | ``a^{(2)}`` | ``[0.46121,\ 0.54311]`` | ``[0.46121,\ 0.54311]`` |
+
+The test file `test/test_analytical.jl` repeats this comparison on every test
+run, with relative tolerances of ``10^{-5}`` (baseline and conditional),
+``10^{-6}`` (changepoint profile values) and ``10^{-4}`` (joint).
+
+Each figure shows the profile (blue), the threshold ``\hat L + 3.84`` (red),
+the estimate (green) and the 95% interval (gold). The baseline and conditional
+profiles are exact parabolas; the joint profiles are lower envelopes of
+parabolas.
+
+**Example 1, without changepoint:**
+
+![Baseline profiles of Example 1](assets/examples/baseline_profiles.png)
+
+**Example 2, conditional profiles** (``\tau = 20`` fixed):
+
+![Conditional profiles of Example 2](assets/examples/conditional_profiles.png)
+
+**Example 2, changepoint profile** (gold: members of the confidence set):
+
+![Changepoint profile of Example 2](assets/examples/changepoint_profile.png)
+
+**Example 2, joint profiles** (``\tau`` re-fitted within ``\pm 4``):
+
+![Joint profiles of Example 2](assets/examples/joint_profile.png)

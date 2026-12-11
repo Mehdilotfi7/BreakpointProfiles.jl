@@ -1,17 +1,16 @@
 #!/usr/bin/env julia
-# Nonlinear example (Supplementary Material of the application note): SIR model
+# Nonlinear example (application note and docs page "SIR example"): SIR model
 # with two changepoints in the transmission rate and noisy observations of the
-# reported prevalence.
+# number of infected people.
 #
-# Model (fractions of the population):
-#   dS/dt = -beta(t) S I,  dI/dt = beta(t) S I - gamma I,  S(0) = 1 - I0, I(0) = I0
+# Model (numbers of people, population N = 100000):
+#   dS/dt = -beta(t) S I / N,  dI/dt = beta(t) S I / N - gamma I,
+#   S(0) = N - I0, I(0) = I0
 #   beta(t) = beta_l in segment l (changepoints tau = (30, 60)), t = 0..100
-#   observation y(t) = rho * N * I(t), log y ~ N(log(rho N I), sigma^2), sigma = 0.1 known
-# Parameters (rates and I0 on a log10 scale, so they stay positive, also when a
-# profile is extended beyond its bounds):
-#   global: log10 gamma, rho, log10 I0; segment-specific: log10 beta_1..3.
-# rho is a fraction, so its upper bound 1 is physical and its profile is not
-# extended beyond it.
+#   observation y(t) = I(t) exp(eps_t), eps_t ~ N(0, sigma^2), sigma = 0.1 known
+# Parameters (all on a log10 scale, so they stay positive, also when a profile
+# is extended beyond its bounds):
+#   global: log10 gamma, log10 I0; segment-specific: log10 beta_1..3.
 #
 # Run from the repository root (Plots must be available, e.g. in the default
 # environment; results and figures are written to examples/sir_output/):
@@ -30,31 +29,31 @@ const N = 1.0e5
 const T = 100
 const SIGMA = 0.1
 const TRUE_CPS = [30, 60]
-const TRUE_NAT = (gamma=0.10, rho=0.50, I0=1e-4, beta=(0.25, 0.07, 0.20))
-const TRUE = [log10(0.10), 0.50, -4.0, log10(0.25), log10(0.07), log10(0.20)]
-const NAMES = ["log10_gamma", "rho", "log10_I0", "log10_beta_1", "log10_beta_2", "log10_beta_3"]
+const TRUE = [log10(0.10), log10(10.0), log10(0.25), log10(0.07), log10(0.20)]
+const NAMES = ["log10_gamma", "log10_I0", "log10_beta_1", "log10_beta_2", "log10_beta_3"]
 
 function sir_rhs!(du, u, p, t)
     γ, β = p
     S, I = u
-    du[1] = -β * S * I
-    du[2] = β * S * I - γ * I
+    du[1] = -β * S * I / N
+    du[2] = β * S * I / N - γ * I
 end
 
-"Reported prevalence rho*N*I(t) at t = 0..T for parameters θ and changepoints cps."
+"Number of infected I(t) at t = 0..T for parameters θ and changepoints cps."
 function simulate(θ, cps)
-    γ = 10.0^θ[1]; ρ = θ[2]; I0 = 10.0^θ[3]
-    βs = (10.0^θ[4], 10.0^θ[5], 10.0^θ[6])
+    γ = 10.0^θ[1]; I0 = 10.0^θ[2]
+    βs = (10.0^θ[3], 10.0^θ[4], 10.0^θ[5])
     edges = vcat(0, collect(cps), T)
-    u = [1.0 - I0, I0]
+    u = [N - I0, I0]
     y = Vector{Float64}(undef, T + 1)
     for j in 1:3
+        # integrate segment j from the state reached at the end of segment j-1
         t0, t1 = edges[j], edges[j + 1]
         prob = ODEProblem(sir_rhs!, u, (Float64(t0), Float64(t1)), (γ, βs[j]))
-        sol = solve(prob, Tsit5(); saveat=1.0, abstol=1e-10, reltol=1e-8)
+        sol = solve(prob, Tsit5(); saveat=1.0, abstol=1e-6, reltol=1e-10)
         sol.retcode == ReturnCode.Success || return fill(NaN, 1, T + 1)
         for (k, t) in enumerate(t0:t1)
-            y[t + 1] = ρ * N * sol.u[k][2]
+            y[t + 1] = sol.u[k][2]
         end
         u = sol.u[end]
     end
@@ -66,13 +65,13 @@ clean = simulate(TRUE, TRUE_CPS)
 data = clean .* exp.(SIGMA .* randn(size(clean)))
 
 loss = GaussianLogNLL(SIGMA)          # -2 log L on the log scale, known sigma
-lb = [-2.0, 0.05, -7.0, -6.0, -6.0, -6.0]
-ub = [ 0.0, 1.00, -2.0,  0.3,  0.3,  0.3]
+lb = [-2.0, -2.0, -6.0, -6.0, -6.0]
+ub = [ 0.0,  3.0,  0.3,  0.3,  0.3]
 
 prob0 = ODEChangepointPLEProblem(
     simulator = simulate, data = data, loss_fn = loss,
     changepoints = TRUE_CPS, best_params = TRUE, lb = lb, ub = ub,
-    param_names = NAMES, n_global = 3, n_segment_specific = 1)
+    param_names = NAMES, n_global = 2, n_segment_specific = 1)
 
 # Reference: wide multi-start search (50 starts, perturbation 50% of the bound
 # range), so that the profiles start at the optimum. Profiles: 5-start BOBYQA
@@ -89,8 +88,8 @@ t_cond = @elapsed cond = profile_all_parameters(prob; options=options, optimizer
 println("\nConditional profiles ($(round(t_cond, digits=1)) s)")
 show(ple_summary(cond), allcols=true, allrows=true); println()
 
-# Extend open profiles beyond their bounds, except rho (bound 1 is physical).
-ext_idx = [k for k in eachindex(cond) if NAMES[k] != "rho" && any(profile_open_sides(cond[k]))]
+# Extend profiles that end open at a bound beyond it.
+ext_idx = [k for k in eachindex(cond) if any(profile_open_sides(cond[k]))]
 cond_ext = copy(cond)
 t_ext = @elapsed for k in ext_idx
     cond_ext[k] = extend_profile(prob, cond[k]; options=options, optimizer=opt)
@@ -121,7 +120,7 @@ CSV.write(joinpath(OUT, "sir_runtimes.csv"),
 # "SIR example" in docs/src/assets/sir/.
 const DOCS_FIG = joinpath(@__DIR__, "..", "docs", "src", "assets", "sir")
 mkpath(DOCS_FIG)
-const LABELS = ["log₁₀ γ", "ρ", "log₁₀ I₀", "log₁₀ β₁", "log₁₀ β₂", "log₁₀ β₃"]
+const LABELS = ["log₁₀ γ", "log₁₀ I₀", "log₁₀ β₁", "log₁₀ β₂", "log₁₀ β₃"]
 figs = Dict(
     "sir_conditional_profiles" => plot_profiles(cond_ext; labels=LABELS, reference_bounds=(lb, ub)),
     "sir_changepoint_profiles" => plot_cp_profiles(cps; labels=["τ₁", "τ₂"], legend=:topleft),
