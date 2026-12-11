@@ -70,27 +70,32 @@ summary = ple_summary([prof])
 ## Examples
 
 The `examples/` folder contains runnable scripts (run from the repository
-root; they use Plots.jl for the figures):
+root; they use Plots.jl for the figures). Both examples are described in full
+in the documentation.
 
-- `baseline_and_changepoint.jl`: linear and piecewise linear model with known
-  answers; baseline, conditional, changepoint and joint profiles. It also
-  regenerates the figures of the documentation.
-- `sir_changepoints.jl`: nonlinear SIR model with two changepoints in the
-  transmission rate and noisy, log-normal observations; reference fit,
-  conditional profiles with extension beyond the bounds, changepoint profiles
-  and joint profiles (coordinate search). Results and figures are written to
-  `examples/sir_output/`.
+- `baseline_and_changepoint.jl`: two ODE models with exact solutions,
+  `ẋ = a` without a changepoint and `ẋ = a(t)` with one changepoint;
+  baseline, conditional, changepoint and joint profiles, compared with values
+  derived by hand on the
+  [Analytical examples](https://mehdilotfi7.github.io/BreakpointProfiles.jl/dev/analytical_examples/)
+  page. It also regenerates those figures.
+- `sir_changepoints.jl`: nonlinear SIR model in numbers of people with two
+  changepoints in the transmission rate and noisy, log-normal observations;
+  reference fit, conditional profiles with extension beyond the bounds,
+  changepoint profiles and joint profiles (coordinate search).
 - `sir_baseline.jl`: the same SIR model without changepoints, profiled with
   `BaselinePLEProblem`.
+
+The SIR results and figures are written to `examples/sir_output/` and
+described on the
+[SIR example](https://mehdilotfi7.github.io/BreakpointProfiles.jl/dev/sir_example/)
+page; they reproduce the nonlinear example of the application note.
 
 ```bash
 julia --project=. examples/baseline_and_changepoint.jl
 julia --project=. -t 16 examples/sir_changepoints.jl
 julia --project=. -t 16 examples/sir_baseline.jl
 ```
-
-The two SIR scripts reproduce the nonlinear example in the supplementary
-material of the application note.
 
 ## Baseline profile likelihood without changepoints
 

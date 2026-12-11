@@ -6,16 +6,16 @@ using LinearAlgebra
 # examples"). Both models are ODEs that are evaluated with their closed-form
 # solution, not with the numerical ODE solver:
 #
-#   baseline:    u̇(t) = a,     u(0) = u0          ⇒ u(t) = u0 + a t
-#   changepoint: u̇(t) = a(t),  u(0) = u0, a(t) = a⁽¹⁾ (t ≤ τ), a⁽²⁾ (t > τ)
-#                integrated segment by segment, restarting at τ from u(τ):
-#                u(t) = u0 + a⁽¹⁾ t                       (t ≤ τ)
-#                u(t) = u0 + a⁽¹⁾ τ + a⁽²⁾ (t − τ)        (t > τ)
+#   baseline:    ẋ(t) = a,     x(0) = x0          ⇒ x(t) = x0 + a t
+#   changepoint: ẋ(t) = a(t),  x(0) = x0, a(t) = a⁽¹⁾ (t ≤ τ), a⁽²⁾ (t > τ)
+#                integrated segment by segment, restarting at τ from x(τ):
+#                x(t) = x0 + a⁽¹⁾ t                       (t ≤ τ)
+#                x(t) = x0 + a⁽¹⁾ τ + a⁽²⁾ (t − τ)        (t > τ)
 #
-# Data are noise-free (t = 0..50, u0 = 5, a = 0.2 / a⁽¹⁾ = 0.2, a⁽²⁾ = 0.5,
+# Data are noise-free (t = 0..50, x0 = 5, a = 0.2 / a⁽¹⁾ = 0.2, a⁽²⁾ = 0.5,
 # τ = 20) and the loss is the sum of squares, the -2 log-likelihood for
 # Gaussian errors with σ = 1. For fixed τ the solution is linear in the
-# parameters, u = X(τ) θ, so every profile has a closed form; the exact values
+# parameters, x = X(τ) θ, so every profile has a closed form; the exact values
 # below are computed with rational arithmetic.
 
 const TS = 0:50
@@ -23,8 +23,8 @@ const Δ = chi2_threshold()
 
 ode_solution_baseline(θ) = [θ[1] + θ[2] * t for t in TS]
 function ode_solution_cp(θ, τ)
-    u0, a1, a2 = θ
-    return [t <= τ ? u0 + a1 * t : u0 + a1 * τ + a2 * (t - τ) for t in TS]
+    x0, a1, a2 = θ
+    return [t <= τ ? x0 + a1 * t : x0 + a1 * τ + a2 * (t - τ) for t in TS]
 end
 
 design_baseline() = Rational{BigInt}[ones(Int, length(TS)) collect(TS)]
@@ -44,7 +44,7 @@ exact_ci(θ̂i, rss, gii, ref) = (Float64(θ̂i) - sqrt((ref + Δ - Float64(rss)
 const OPT = NLoptPLEConfig(algorithm=:LN_BOBYQA, xtol_rel=1e-10, maxeval=5000)
 const OPTS = ProfileOptions(polish=false)
 
-@testset "Analytical example 1: baseline ODE u̇ = a" begin
+@testset "Analytical example 1: baseline ODE ẋ = a" begin
     θtrue = Rational{BigInt}[5, 1 // 5]
     X = design_baseline()
     y = X * θtrue
@@ -55,7 +55,7 @@ const OPTS = ProfileOptions(polish=false)
     data = Float64.(y)
     prob = BaselinePLEProblem(objective=θ -> sum(abs2, ode_solution_baseline(θ) .- data),
                               best_params=[5.0, 0.2], lb=[0.0, 0.0], ub=[10.0, 1.0],
-                              param_names=["u0", "a"])
+                              param_names=["x0", "a"])
     profs = profile_all_parameters(prob; optimizer=OPT, options=OPTS)
     for k in 1:2
         lo, hi = exact_ci(θ̂[k], rss, g[k], 0.0)
@@ -68,7 +68,7 @@ const OPTS = ProfileOptions(polish=false)
     @test profs[1].ci_upper ≈ 5.54092 atol=1e-5
 end
 
-@testset "Analytical example 2: changepoint ODE u̇ = a(t)" begin
+@testset "Analytical example 2: changepoint ODE ẋ = a(t)" begin
     θtrue = Rational{BigInt}[5, 1 // 5, 1 // 2]
     y = design_cp(20) * θtrue
     data = reshape(Float64.(y), 1, :)
@@ -76,7 +76,7 @@ end
         simulator = (θ, cps) -> reshape(ode_solution_cp(θ, cps[1]), 1, :),
         data = data, loss_fn = GaussianNLL(1.0), changepoints = [20],
         best_params = [5.0, 0.2, 0.5], lb = [0.0, 0.0, 0.0], ub = [10.0, 1.0, 1.0],
-        param_names = ["u0", "a1", "a2"], n_global = 1, n_segment_specific = 1)
+        param_names = ["x0", "a1", "a2"], n_global = 1, n_segment_specific = 1)
 
     # closed-form solution agrees with the design-matrix form
     @test ode_solution_cp([5.0, 0.2, 0.5], 20) ≈ Float64.(y)

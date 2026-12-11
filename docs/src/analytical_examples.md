@@ -30,26 +30,26 @@ move; `examples/sir_changepoints.jl` shows profiles of a model with noisy data.
 ### Model
 
 ```math
-\dot u(t) = a, \qquad u(0) = u_0, \qquad t = 0, \dots, 50 .
+\dot x(t) = a, \qquad x(0) = x_0, \qquad t = 0, \dots, 50 .
 ```
 
-Two parameters, both global: the initial value ``u_0`` and the rate ``a``.
+Two parameters, both global: the initial value ``x_0`` and the rate ``a``.
 
 ### Solution
 
 Integrating from ``0`` to ``t``,
 
 ```math
-u(t) = u(0) + \int_0^t a \, ds = u_0 + a\,t .
+x(t) = x(0) + \int_0^t a \, ds = x_0 + a\,t .
 ```
 
 ### Data and loss
 
-The data are the solution at the true values ``u_0 = 5``, ``a = 0.2``, without
+The data are the solution at the true values ``x_0 = 5``, ``a = 0.2``, without
 noise: ``y_t = 5 + 0.2\,t``. The loss is the sum of squares,
 
 ```math
-L(u_0, a) = \sum_{t=0}^{50} \bigl(y_t - u_0 - a\,t\bigr)^2 ,
+L(x_0, a) = \sum_{t=0}^{50} \bigl(y_t - x_0 - a\,t\bigr)^2 ,
 ```
 
 which is the ``-2 \log``-likelihood for Gaussian errors with ``\sigma = 1``
@@ -57,13 +57,13 @@ which is the ``-2 \log``-likelihood for Gaussian errors with ``\sigma = 1``
 
 ### Best fit and reference loss
 
-The data lie exactly on the model, so ``\hat u_0 = 5``, ``\hat a = 0.2`` and the
+The data lie exactly on the model, so ``\hat x_0 = 5``, ``\hat a = 0.2`` and the
 reference loss is ``\hat L = 0``. The threshold is
 ``\hat L + \chi^2_{1,0.95} = 0 + 3.8415 = 3.8415``.
 
 ### Profiles
 
-Write ``d_0 = u_0 - 5`` and ``d_1 = a - 0.2``. Since ``y_t = 5 + 0.2\,t``, each
+Write ``d_0 = x_0 - 5`` and ``d_1 = a - 0.2``. Since ``y_t = 5 + 0.2\,t``, each
 residual is ``-(d_0 + d_1 t)``, and with ``\sum_t 1 = 51``,
 ``\sum_t t = 1275`` and ``\sum_t t^2 = 42925``,
 
@@ -71,13 +71,13 @@ residual is ``-(d_0 + d_1 t)``, and with ``\sum_t 1 = 51``,
 L = \sum_t (d_0 + d_1 t)^2 = 51\,d_0^2 + 2\cdot1275\,d_0 d_1 + 42925\,d_1^2 .
 ```
 
-*Profile of ``u_0``.* Fix ``d_0`` and minimize over ``d_1``:
+*Profile of ``x_0``.* Fix ``d_0`` and minimize over ``d_1``:
 ``\partial L/\partial d_1 = 2550\,d_0 + 85850\,d_1 = 0`` gives
 ``d_1 = -1275\,d_0/42925``, and substituting back,
 
 ```math
-PL(u_0) = \Bigl(51 - \frac{1275^2}{42925}\Bigr) d_0^2
-        = \frac{563550}{42925}\,(u_0 - 5)^2 = 13.1287\,(u_0 - 5)^2 .
+PL(x_0) = \Bigl(51 - \frac{1275^2}{42925}\Bigr) d_0^2
+        = \frac{563550}{42925}\,(x_0 - 5)^2 = 13.1287\,(x_0 - 5)^2 .
 ```
 
 *Profile of ``a``.* Fix ``d_1`` and minimize over ``d_0``:
@@ -93,11 +93,11 @@ Setting each profile ``\le 3.8415``:
 
 | Parameter | Profile | Half-width | 95% CI |
 |:--|:--|:--|:--|
-| ``u_0`` | ``13.1287\,(u_0-5)^2`` | ``\sqrt{3.8415/13.1287} = 0.54092`` | ``[4.45908,\ 5.54092]`` |
+| ``x_0`` | ``13.1287\,(x_0-5)^2`` | ``\sqrt{3.8415/13.1287} = 0.54092`` | ``[4.45908,\ 5.54092]`` |
 | ``a`` | ``11050\,(a-0.2)^2`` | ``\sqrt{3.8415/11050} = 0.018645`` | ``[0.181355,\ 0.218645]`` |
 
 The re-fit of the other parameter matters: with ``a`` held at ``0.2`` instead
-of re-fitted, the curve for ``u_0`` would be ``51\,(u_0-5)^2`` and the interval
+of re-fitted, the curve for ``x_0`` would be ``51\,(x_0-5)^2`` and the interval
 half as wide.
 
 ## Example 2: one changepoint
@@ -107,18 +107,18 @@ half as wide.
 The rate now changes value at the changepoint ``\tau``:
 
 ```math
-\dot u(t) = a(t), \qquad u(0) = u_0, \qquad
+\dot x(t) = a(t), \qquad x(0) = x_0, \qquad
 a(t) = \begin{cases} a^{(1)}, & t \le \tau \quad (\text{segment } 1)\\
                      a^{(2)}, & t > \tau \quad (\text{segment } 2) \end{cases}
 ```
 
-* ``u_0`` is a **global** parameter (one value for the whole series).
+* ``x_0`` is a **global** parameter (one value for the whole series).
 * ``a`` is a **segment-specific** parameter: one parameter with the value
   ``a^{(1)}`` in segment 1 and ``a^{(2)}`` in segment 2.
 
 So ``n_\mathrm{g} = 1``, ``n_\mathrm{s} = 1``, ``K = 1`` and the parameter
-vector is ``\theta = (u_0, a^{(1)}, a^{(2)})`` with ``p = 1 + 2 \cdot 1 = 3``. In
-the code these are `u0`, `a1`, `a2` (`n_global = 1`, `n_segment_specific = 1`).
+vector is ``\theta = (x_0, a^{(1)}, a^{(2)})`` with ``p = 1 + 2 \cdot 1 = 3``. In
+the code these are `x0`, `a1`, `a2` (`n_global = 1`, `n_segment_specific = 1`).
 
 ### Solution: restart at the changepoint
 
@@ -126,33 +126,33 @@ The ODE is integrated segment by segment, and the state at the end of one
 segment is the initial state of the next. This is also what the package's ODE
 solver does at each changepoint.
 
-*Segment 1* (``0 \le t \le \tau``): ``\dot u = a^{(1)}``, ``u(0) = u_0``, so
+*Segment 1* (``0 \le t \le \tau``): ``\dot x = a^{(1)}``, ``x(0) = x_0``, so
 
 ```math
-u(t) = u_0 + a^{(1)} t, \qquad u(\tau) = u_0 + a^{(1)}\tau .
+x(t) = x_0 + a^{(1)} t, \qquad x(\tau) = x_0 + a^{(1)}\tau .
 ```
 
-*Segment 2* (``t > \tau``): ``\dot u = a^{(2)}``, starting from ``u(\tau)``:
+*Segment 2* (``t > \tau``): ``\dot x = a^{(2)}``, starting from ``x(\tau)``:
 
 ```math
-u(t) = u(\tau) + \int_\tau^t a^{(2)}\,ds = u_0 + a^{(1)}\tau + a^{(2)}(t - \tau).
+x(t) = x(\tau) + \int_\tau^t a^{(2)}\,ds = x_0 + a^{(1)}\tau + a^{(2)}(t - \tau).
 ```
 
-Both pieces give ``u_0 + a^{(1)}\tau`` at ``t = \tau``, so the state is
+Both pieces give ``x_0 + a^{(1)}\tau`` at ``t = \tau``, so the state is
 continuous and only its slope changes. In one line,
-``u(t) = u_0 + a^{(1)}\min(t,\tau) + a^{(2)}\max(t-\tau,0)``, which is linear
-in ``\theta`` for fixed ``\tau``: ``u = X(\tau)\,\theta`` with columns
+``x(t) = x_0 + a^{(1)}\min(t,\tau) + a^{(2)}\max(t-\tau,0)``, which is linear
+in ``\theta`` for fixed ``\tau``: ``x = X(\tau)\,\theta`` with columns
 ``1``, ``\min(t,\tau)`` and ``\max(t-\tau,0)``.
 
 ### Data and loss
 
-True values ``u_0 = 5``, ``a^{(1)} = 0.2``, ``a^{(2)} = 0.5``, ``\tau = 20``, no
+True values ``x_0 = 5``, ``a^{(1)} = 0.2``, ``a^{(2)} = 0.5``, ``\tau = 20``, no
 noise: ``y_t = 5 + 0.2\,t`` for ``t \le 20`` and ``y_t = 9 + 0.5\,(t-20)`` after
 (``y_0 = 5``, ``y_{20} = 9``, ``y_{50} = 24``). The loss is again the sum of
 squares (``\sigma = 1``),
 
 ```math
-L(\theta, \tau) = \sum_{t=0}^{50} \bigl(y_t - u(t;\theta,\tau)\bigr)^2 .
+L(\theta, \tau) = \sum_{t=0}^{50} \bigl(y_t - x(t;\theta,\tau)\bigr)^2 .
 ```
 
 ### Best fit and reference loss
@@ -184,12 +184,12 @@ X^\top X = \begin{pmatrix} 51 & 810 & 465 \\ 810 & 14870 & 9300 \\ 465 & 9300 & 
 
 | Parameter | Profile | 95% CI |
 |:--|:--|:--|
-| ``u_0`` | ``6.40221\,(u_0-5)^2`` | ``[4.22539,\ 5.77461]`` |
+| ``x_0`` | ``6.40221\,(x_0-5)^2`` | ``[4.22539,\ 5.77461]`` |
 | ``a^{(1)}`` | ``1302.343\,(a^{(1)}-0.2)^2`` | ``[0.14569,\ 0.25431]`` |
 | ``a^{(2)}`` | ``3387.084\,(a^{(2)}-0.5)^2`` | ``[0.46632,\ 0.53368]`` |
 
-The interval for ``u_0`` is wider than in Example 1 (``[4.459, 5.541]``),
-because ``u_0`` is now informed mainly by the 21 observations of segment 1.
+The interval for ``x_0`` is wider than in Example 1 (``[4.459, 5.541]``),
+because ``x_0`` is now informed mainly by the 21 observations of segment 1.
 
 ### Changepoint profile (window ``w = 7``)
 
@@ -229,9 +229,9 @@ and the joint profile is their lower envelope,
 is ``\min_\tau \mathrm{RSS}_\tau = 0`` (at ``\tau = 20``). The values of
 ``\theta_i`` below the threshold at a given ``\tau`` are
 ``\hat\theta_{i,\tau} \pm \sqrt{(3.8415 - \mathrm{RSS}_\tau)\,c_{i,\tau}}``, and
-the joint interval is the union over ``\tau``. For ``u_0``:
+the joint interval is the union over ``\tau``. For ``x_0``:
 
-| ``\tau`` | ``\mathrm{RSS}_\tau`` | ``\hat u_{0,\tau}`` | ``c_{1,\tau}`` | ``u_0`` below the threshold |
+| ``\tau`` | ``\mathrm{RSS}_\tau`` | ``\hat x_{0,\tau}`` | ``c_{1,\tau}`` | ``x_0`` below the threshold |
 |:--|:--|:--|:--|:--|
 | 16 | 3.8376 | 5.2879 | 0.18731 | ``[5.2612,\ 5.3147]`` |
 | 17 | 2.2537 | 5.2237 | 0.17827 | ``[4.6916,\ 5.7557]`` |
@@ -247,13 +247,13 @@ The intervals overlap, so the union is one interval:
 
 | Parameter | Joint 95% CI | Conditional 95% CI |
 |:--|:--|:--|
-| ``u_0`` | ``[4.18172,\ 5.84363]`` | ``[4.22539,\ 5.77461]`` |
+| ``x_0`` | ``[4.18172,\ 5.84363]`` | ``[4.22539,\ 5.77461]`` |
 | ``a^{(1)}`` | ``[0.11560,\ 0.26837]`` | ``[0.14569,\ 0.25431]`` |
 | ``a^{(2)}`` | ``[0.46121,\ 0.54311]`` | ``[0.46632,\ 0.53368]`` |
 
 Each joint interval contains the conditional one; the extra width is the
 contribution of the uncertainty in the changepoint time. The upper end for
-``u_0`` comes from ``\tau = 18`` and the lower end from ``\tau = 21``–``22``:
+``x_0`` comes from ``\tau = 18`` and the lower end from ``\tau = 21``–``22``:
 an earlier change can be offset by a larger initial value, a later change by a
 smaller one.
 
@@ -265,13 +265,13 @@ their exact solutions). It reproduces every exact value above:
 
 | Mode | Quantity | Exact 95% CI | Package 95% CI |
 |:--|:--|:--|:--|
-| Baseline | ``u_0`` | ``[4.45908,\ 5.54092]`` | ``[4.45908,\ 5.54092]`` |
+| Baseline | ``x_0`` | ``[4.45908,\ 5.54092]`` | ``[4.45908,\ 5.54092]`` |
 | Baseline | ``a`` | ``[0.181355,\ 0.218645]`` | ``[0.181355,\ 0.218645]`` |
-| Conditional | ``u_0`` | ``[4.22539,\ 5.77461]`` | ``[4.22539,\ 5.77461]`` |
+| Conditional | ``x_0`` | ``[4.22539,\ 5.77461]`` | ``[4.22539,\ 5.77461]`` |
 | Conditional | ``a^{(1)}`` | ``[0.14569,\ 0.25431]`` | ``[0.14569,\ 0.25431]`` |
 | Conditional | ``a^{(2)}`` | ``[0.46632,\ 0.53368]`` | ``[0.46632,\ 0.53368]`` |
 | Changepoint | ``\tau`` | ``\{16, \dots, 24\}`` | ``\{16, \dots, 24\}`` |
-| Joint | ``u_0`` | ``[4.18172,\ 5.84363]`` | ``[4.18172,\ 5.84363]`` |
+| Joint | ``x_0`` | ``[4.18172,\ 5.84363]`` | ``[4.18172,\ 5.84363]`` |
 | Joint | ``a^{(1)}`` | ``[0.11560,\ 0.26837]`` | ``[0.11560,\ 0.26837]`` |
 | Joint | ``a^{(2)}`` | ``[0.46121,\ 0.54311]`` | ``[0.46121,\ 0.54311]`` |
 

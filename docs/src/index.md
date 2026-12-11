@@ -72,14 +72,16 @@ write_profiles("ple_results.csv", [prof])
 * Multiple optimiser backends: Evolutionary (GA), Metaheuristics (DE), Optim (LBFGS), NLopt (BOBYQA), and multi-start/hybrid pipelines.
 * Built-in Gaussian and Laplace negative log-likelihoods plus custom losses.
 * Confidence-interval extraction and practical identifiability checks.
-* Profile extension beyond the parameter bounds (`extend_profile`) to tell flat likelihoods from bounds that are too tight.
+* Profile extension beyond the parameter bounds (`extend_profile`) to check whether a parameter becomes identifiable with wider bounds.
 * CSV/DataFrame export, Markdown reports, and optional plotting helpers.
 
 ## Next steps
 
 * See [Profiling options](profiling_options.md) for what each profiling argument does and how it affects the result and the runtime, and for extending profiles beyond the bounds.
 * See the [API reference](api.md) for a complete list of types and functions.
-* See the [Examples](examples.md) page for a self-contained baseline and changepoint-aware workflow.
+* See [Choosing a loss and threshold](loss_and_threshold.md) for which losses get the ``\chi^2`` threshold and how to convert others.
+* See [Analytical examples](analytical_examples.md) for two ODE models with exact solutions, derived step by step by hand and compared with the package results.
+* See [SIR example](sir_example.md) for a nonlinear epidemic model with noisy data, with and without changepoints.
 
 ## License
 

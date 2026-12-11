@@ -16,7 +16,6 @@ makedocs(
         "Home" => "index.md",
         "Profiling options" => "profiling_options.md",
         "Choosing a loss and threshold" => "loss_and_threshold.md",
-        "Examples" => "examples.md",
         "Analytical examples" => "analytical_examples.md",
         "SIR example" => "sir_example.md",
         "API" => "api.md"
