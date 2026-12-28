@@ -77,6 +77,7 @@ write_profiles("ple_results.csv", [prof])
 
 ## Next steps
 
+* See [Model and profile definitions](profile_definitions.md) for the model class and the definitions of the three profiles.
 * See [Profiling options](profiling_options.md) for what each profiling argument does and how it affects the result and the runtime, and for extending profiles beyond the bounds.
 * See the [API reference](api.md) for a complete list of types and functions.
 * See [Choosing a loss and threshold](loss_and_threshold.md) for which losses get the ``\chi^2`` threshold and how to convert others.
